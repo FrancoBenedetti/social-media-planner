@@ -93,10 +93,25 @@ body {
     font-size: 1.15rem;
 }
 
+.calendar-nav {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
 .calendar-grid {
     display: grid;
     grid-template-columns: repeat(7, minmax(140px, 1fr));
     gap: 0.75rem;
+}
+
+.calendar-grid--month .day-column {
+    min-height: 145px;
+}
+
+.day-column--outside {
+    opacity: 0.55;
+    background: #f1f5f9;
 }
 
 .day-column {
@@ -196,7 +211,71 @@ body {
     font-size: 0.75rem;
 }
 
-/* Native Modal Dialog Scroll Containment */
+.post-card__actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 0.15rem;
+}
+
+.post-card__edit-btn {
+    border: 1px solid var(--border);
+    background: #fff;
+    border-radius: 4px;
+    font-size: 0.72rem;
+    padding: 0.15rem 0.45rem;
+    cursor: pointer;
+    color: var(--muted);
+}
+
+.post-card__edit-btn:hover {
+    color: var(--text);
+    border-color: var(--primary);
+}
+
+.btn--danger {
+    background: #dc2626;
+    border-color: #dc2626;
+    color: #fff;
+}
+
+.badge--danger {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.reschedule-dialog:modal {
+    max-width: 440px;
+}
+
+.preview-header-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.5rem;
+}
+
+.preview-header-row h2 { margin: 0; font-size: 1rem; }
+
+.preview-tabs {
+    display: flex;
+    gap: 0.35rem;
+    margin-bottom: 0.6rem;
+    flex-wrap: wrap;
+}
+
+.preview-card--tiktok .preview-card__media {
+    aspect-ratio: 9 / 16;
+    max-height: 250px;
+    margin-inline: auto;
+}
+
+.preview-card__first-comment {
+    margin: 0.5rem 0 0;
+    padding-top: 0.45rem;
+    border-top: 1px dashed var(--border);
+    font-size: 0.78rem;
+    color: var(--muted);
+}
 dialog:modal {
     overscroll-behavior: contain;
     border: 1px solid var(--border);
@@ -284,6 +363,7 @@ dialog::backdrop {
 }
 
 .preview-card__media {
+    position: relative;
     aspect-ratio: 4 / 3;
     background: #e2e8f0;
     border-radius: 6px;
@@ -292,6 +372,88 @@ dialog::backdrop {
     color: var(--muted);
     font-size: 0.82rem;
     margin-bottom: 0.5rem;
+    overflow: hidden;
+}
+
+.preview-card__media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.preview-carousel-badge {
+    position: absolute;
+    top: 0.45rem;
+    right: 0.45rem;
+    background: rgba(15, 23, 42, 0.78);
+    color: #fff;
+}
+
+.media-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.media-thumb {
+    width: 76px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.25rem;
+    background: #fff;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.media-thumb img {
+    width: 100%;
+    height: 54px;
+    object-fit: cover;
+    border-radius: 4px;
+}
+
+.media-thumb__controls {
+    display: flex;
+    justify-content: space-between;
+    gap: 2px;
+}
+
+.media-thumb__controls button {
+    border: 1px solid var(--border);
+    background: var(--bg);
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.7rem;
+    padding: 0 4px;
+}
+
+.post-card__thumb {
+    width: 100%;
+    height: 68px;
+    object-fit: cover;
+    border-radius: 4px;
+}
+
+.ig-tile {
+    position: relative;
+    overflow: hidden;
+}
+
+.ig-tile__img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.ig-tile__overlay {
+    position: relative;
+    z-index: 1;
+    background: rgba(255, 255, 255, 0.88);
+    padding: 0.35rem;
+    border-radius: 4px;
 }
 
 .preview-card__caption { margin: 0 0 0.35rem; font-size: 0.88rem; white-space: pre-wrap; }

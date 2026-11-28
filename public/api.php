@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 use App\Auth;
 use App\Database;
+use App\MediaRepository;
 use App\PostRepository;
 use App\UserRepository;
 use App\WorkspaceRepository;
@@ -56,9 +57,43 @@ try {
         exit;
     }
 
+    if ($method === 'POST' && $action === 'media.upload') {
+        if ($currentUser['role'] === 'viewer') {
+            http_response_code(403);
+            echo json_encode(['error' => 'Viewers have read-only access.']);
+            exit;
+        }
+        $workspaceId = (int) ($_POST['workspace_id'] ?? 0);
+        if ($workspaceId <= 0) {
+            http_response_code(422);
+            echo json_encode(['error' => 'workspace_id is required.']);
+            exit;
+        }
+        $mediaRepo = new MediaRepository($pdo);
+        $asset = $mediaRepo->uploadImage($workspaceId, $_FILES['file'] ?? [], __DIR__);
+        echo json_encode(['ok' => true, 'asset' => $asset], JSON_THROW_ON_ERROR);
+        exit;
+    }
+
     if ($method === 'POST') {
         $raw = file_get_contents('php://input');
         $payload = json_decode($raw ?: '{}', true, 512, JSON_THROW_ON_ERROR);
+
+        if ($action === 'media.delete') {
+            if ($currentUser['role'] === 'viewer') {
+                http_response_code(403);
+                echo json_encode(['error' => 'Viewers have read-only access.']);
+                exit;
+            }
+            $mediaRepo = new MediaRepository($pdo);
+            $mediaRepo->deleteAsset(
+                (int) ($payload['id'] ?? 0),
+                (int) ($payload['workspace_id'] ?? 0),
+                __DIR__
+            );
+            echo json_encode(['ok' => true]);
+            exit;
+        }
 
         if (str_starts_with($action, 'posts.')) {
             if ($currentUser['role'] === 'viewer') {

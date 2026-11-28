@@ -48,8 +48,12 @@ final class PostRepository
             $targetsByPost[(int) $target['post_id']][] = $target;
         }
 
+        $mediaByPost = (new MediaRepository($this->pdo))->listForPosts($postIds);
+
         foreach ($posts as &$post) {
-            $post['targets'] = $targetsByPost[(int) $post['id']] ?? [];
+            $id = (int) $post['id'];
+            $post['targets'] = $targetsByPost[$id] ?? [];
+            $post['media'] = $mediaByPost[$id] ?? [];
         }
 
         return $posts;
@@ -96,6 +100,14 @@ final class PostRepository
                         'publish_status' => $targetStatus,
                     ]);
                 }
+            }
+
+            if (!empty($data['media_ids']) && is_array($data['media_ids'])) {
+                (new MediaRepository($this->pdo))->attachToPost(
+                    $postId,
+                    (int) $data['workspace_id'],
+                    $data['media_ids']
+                );
             }
 
             $this->pdo->commit();

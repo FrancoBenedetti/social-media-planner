@@ -7,6 +7,7 @@ declare(strict_types=1);
  */
 
 use App\Database;
+use App\MediaRepository;
 use App\PostRepository;
 use App\SchedulerService;
 use App\UserRepository;
@@ -160,6 +161,68 @@ try {
         // Second run must not double-publish the same post
         $secondRun = $scheduler->runOnce(10);
         assertSame(0, $secondRun['claimed'], 'Already-published post must not be claimed again');
+    });
+
+    test('MediaRepository rejects non-image MIME types', function () use ($pdo, $testWorkspaceId): void {
+        $mediaRepo = new MediaRepository($pdo);
+        $tmpTxt = sys_get_temp_dir() . '/spoofed_' . bin2hex(random_bytes(4)) . '.jpg';
+        file_put_contents($tmpTxt, '<?php echo "not an image";');
+        $publicDir = dirname(__DIR__) . '/public';
+
+        $rejected = false;
+        try {
+            $mediaRepo->storeValidatedImage($testWorkspaceId, $tmpTxt, $publicDir, false);
+        } catch (InvalidArgumentException) {
+            $rejected = true;
+        } finally {
+            @unlink($tmpTxt);
+        }
+        assertTrue($rejected, 'Should reject PHP/text file disguised as .jpg');
+    });
+
+    test('MediaRepository stores valid PNGs, preserves carousel sort_order, and deletes files', function () use ($pdo, $postRepo, $testWorkspaceId, $testChannelId): void {
+        $mediaRepo = new MediaRepository($pdo);
+        $publicDir = dirname(__DIR__) . '/public';
+        // Minimal valid 1x1 transparent PNG
+        $pngBytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=');
+
+        $tmp1 = sys_get_temp_dir() . '/img1_' . bin2hex(random_bytes(4)) . '.png';
+        $tmp2 = sys_get_temp_dir() . '/img2_' . bin2hex(random_bytes(4)) . '.png';
+        file_put_contents($tmp1, $pngBytes);
+        file_put_contents($tmp2, $pngBytes);
+
+        try {
+            $a1 = $mediaRepo->storeValidatedImage($testWorkspaceId, $tmp1, $publicDir, false);
+            $a2 = $mediaRepo->storeValidatedImage($testWorkspaceId, $tmp2, $publicDir, false);
+            assertTrue(is_file($publicDir . '/' . $a1['file_path']), 'Stored image 1 should exist on disk');
+
+            // Attach in reverse order [a2, a1] to verify carousel ordering
+            $postId = $postRepo->create([
+                'workspace_id' => $testWorkspaceId,
+                'title' => 'Carousel Test',
+                'base_caption' => 'Slide show',
+                'hashtags' => '',
+                'first_comment' => '',
+                'format_type' => 'carousel',
+                'channel_ids' => [$testChannelId],
+                'media_ids' => [$a2['id'], $a1['id']],
+                'scheduled_at' => null,
+                'status' => 'draft',
+            ]);
+
+            $posts = $postRepo->listByWorkspace($testWorkspaceId);
+            $match = array_values(array_filter($posts, static fn(array $p): bool => (int) $p['id'] === $postId));
+            assertSame(2, count($match[0]['media']));
+            assertSame($a2['id'], (int) $match[0]['media'][0]['id']);
+            assertSame($a1['id'], (int) $match[0]['media'][1]['id']);
+
+            $mediaRepo->deleteAsset($a1['id'], $testWorkspaceId, $publicDir);
+            $mediaRepo->deleteAsset($a2['id'], $testWorkspaceId, $publicDir);
+            assertTrue(!is_file($publicDir . '/' . $a1['file_path']), 'Deleted image 1 should be removed from disk');
+        } finally {
+            @unlink($tmp1);
+            @unlink($tmp2);
+        }
     });
 } finally {
     // Cleanup test workspace & test user

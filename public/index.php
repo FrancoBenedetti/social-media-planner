@@ -58,9 +58,15 @@ $csrf = Auth::csrfToken();
         <section class="main-stage" aria-live="polite">
             <div id="calendar-view" class="calendar-view">
                 <div class="calendar-toolbar">
-                    <button type="button" id="prev-week-btn" class="btn btn--ghost">&larr; Prev Week</button>
-                    <h1 id="calendar-range-label">Week</h1>
-                    <button type="button" id="next-week-btn" class="btn btn--ghost">Next Week &rarr;</button>
+                    <div class="calendar-nav">
+                        <button type="button" id="prev-period-btn" class="btn btn--ghost">&larr; Prev</button>
+                        <h1 id="calendar-range-label">Week</h1>
+                        <button type="button" id="next-period-btn" class="btn btn--ghost">Next &rarr;</button>
+                    </div>
+                    <div class="view-toggle" role="group" aria-label="Calendar Granularity">
+                        <button type="button" class="btn btn--ghost is-active" data-cal-mode="week">Week</button>
+                        <button type="button" class="btn btn--ghost" data-cal-mode="month">Month</button>
+                    </div>
                 </div>
                 <div id="calendar-grid" class="calendar-grid"></div>
             </div>
@@ -112,6 +118,12 @@ $csrf = Auth::csrfToken();
                     </div>
 
                     <label class="field">
+                        <span>Images / Carousel Slides (JPEG, PNG, WebP, GIF)</span>
+                        <input type="file" id="media-upload-input" accept="image/jpeg,image/png,image/webp,image/gif" multiple>
+                    </label>
+                    <div id="composer-media-list" class="media-strip" aria-label="Uploaded carousel slides"></div>
+
+                    <label class="field">
                         <span>Caption</span>
                         <textarea name="base_caption" rows="5" required placeholder="Write your post caption..."></textarea>
                     </label>
@@ -133,17 +145,53 @@ $csrf = Auth::csrfToken();
                 </div>
 
                 <aside class="composer-preview" aria-label="Live Post Preview">
-                    <h2>Live Preview</h2>
-                    <div class="preview-card">
+                    <div class="preview-header-row">
+                        <h2>Live Preview</h2>
+                        <span id="preview-char-count" class="badge">0 / 2200</span>
+                    </div>
+                    <div class="preview-tabs" role="tablist" aria-label="Platform Preview">
+                        <button type="button" class="btn btn--ghost is-active" data-preview-platform="instagram">Instagram</button>
+                        <button type="button" class="btn btn--ghost" data-preview-platform="linkedin">LinkedIn</button>
+                        <button type="button" class="btn btn--ghost" data-preview-platform="x">X</button>
+                        <button type="button" class="btn btn--ghost" data-preview-platform="tiktok">TikTok</button>
+                    </div>
+                    <div id="preview-card" class="preview-card preview-card--instagram">
                         <div class="preview-card__header">
                             <strong id="preview-handle">@brand_ig</strong>
                             <span id="preview-format" class="badge">feed</span>
                         </div>
-                        <div class="preview-card__media">Media Placeholder (1:1 / 4:5)</div>
+                        <div id="preview-media" class="preview-card__media">
+                            <span id="preview-media-placeholder">Media Placeholder (1:1 / 4:5)</span>
+                            <img id="preview-image" alt="Post preview" hidden>
+                            <span id="preview-carousel-badge" class="badge preview-carousel-badge" hidden></span>
+                        </div>
                         <p id="preview-caption" class="preview-card__caption">Your caption preview appears here...</p>
                         <p id="preview-hashtags" class="preview-card__hashtags"></p>
+                        <p id="preview-first-comment" class="preview-card__first-comment" hidden></p>
                     </div>
                 </aside>
+            </form>
+        </div>
+    </dialog>
+
+    <!-- Touch / keyboard-friendly reschedule & delete modal -->
+    <dialog id="reschedule-dialog" class="reschedule-dialog" aria-labelledby="reschedule-title" closedby="closerequest">
+        <div class="dialog-shell">
+            <header class="dialog-header">
+                <h1 id="reschedule-title">Reschedule Post</h1>
+                <button type="button" id="close-reschedule-btn" class="btn btn--ghost" aria-label="Close reschedule">&times;</button>
+            </header>
+            <form id="reschedule-form" class="composer-fields">
+                <input type="hidden" name="post_id" id="reschedule-post-id">
+                <label class="field">
+                    <span>New Date &amp; Time</span>
+                    <input type="datetime-local" name="scheduled_local" id="reschedule-dt" autofocus>
+                </label>
+                <div class="dialog-actions">
+                    <button type="button" id="reschedule-delete-btn" class="btn btn--danger">Delete</button>
+                    <button type="button" id="reschedule-draft-btn" class="btn btn--ghost">Move to Drafts</button>
+                    <button type="submit" class="btn btn--primary">Save Time</button>
+                </div>
             </form>
         </div>
     </dialog>

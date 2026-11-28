@@ -44,3 +44,11 @@ export function formatUtcSqlTime(utcSql, timeZone) {
         minute: '2-digit',
     });
 }
+
+/**
+ * Converts a MariaDB UTC SQL timestamp to "YYYY-MM-DDTHH:MM" for <input type="datetime-local">.
+ */
+export function utcSqlToLocalInput(utcSql, timeZone) {
+    const zdt = utcSqlToZoned(utcSql, timeZone);
+    return `${zdt.toPlainDate().toString()}T${zdt.toPlainTime().toString({ smallestUnit: 'minute' })}`;
+}
