@@ -12,6 +12,7 @@ require_once $rootDir . '/src/Migrator.php';
 require_once $rootDir . '/src/UserRepository.php';
 
 $envPath = $rootDir . '/.env';
+\App\Env::load($envPath);
 
 // Lock down installer once .env exists and at least one user is registered
 if (is_file($envPath)) {
@@ -38,7 +39,19 @@ if (is_file($envPath)) {
 
 $error = '';
 $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-$defaultUrl = $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost:8000');
+$scriptDir = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? ''));
+$scriptDir = preg_replace('#/public$#', '', rtrim($scriptDir, '/'));
+$defaultUrl = $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost:8000') . $scriptDir;
+
+$prefill = [
+    'db_host' => \App\Env::get('DB_HOST', '127.0.0.1'),
+    'db_port' => \App\Env::get('DB_PORT', '3306'),
+    'db_name' => \App\Env::get('DB_NAME', ''),
+    'db_user' => \App\Env::get('DB_USER', ''),
+    'app_url' => \App\Env::get('APP_URL', $defaultUrl),
+    'timezone' => \App\Env::get('APP_TIMEZONE', 'Africa/Johannesburg'),
+    'github_repo' => \App\Env::get('GITHUB_REPO', ''),
+];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $csrfProvided = $_POST['csrf_token'] ?? '';
@@ -143,44 +156,44 @@ $csrf = Auth::csrfToken();
             <div class="field-row">
                 <label class="field">
                     <span>MariaDB Host</span>
-                    <input type="text" name="db_host" value="127.0.0.1" required>
+                    <input type="text" name="db_host" value="<?= htmlspecialchars($prefill['db_host'], ENT_QUOTES, 'UTF-8') ?>" required>
                 </label>
                 <label class="field">
                     <span>Port</span>
-                    <input type="number" name="db_port" value="3306" required>
+                    <input type="number" name="db_port" value="<?= htmlspecialchars($prefill['db_port'], ENT_QUOTES, 'UTF-8') ?>" required>
                 </label>
             </div>
 
             <div class="field-row">
                 <label class="field">
                     <span>Database Name</span>
-                    <input type="text" name="db_name" placeholder="social_planner" required>
+                    <input type="text" name="db_name" value="<?= htmlspecialchars($prefill['db_name'], ENT_QUOTES, 'UTF-8') ?>" placeholder="social_planner" required>
                 </label>
                 <label class="field">
                     <span>Database User</span>
-                    <input type="text" name="db_user" placeholder="planner_user" required>
+                    <input type="text" name="db_user" value="<?= htmlspecialchars($prefill['db_user'], ENT_QUOTES, 'UTF-8') ?>" placeholder="planner_user" autocomplete="off" required>
                 </label>
             </div>
 
             <label class="field">
                 <span>Database Password</span>
-                <input type="password" name="db_pass" autocomplete="off">
+                <input type="password" name="db_pass" autocomplete="new-password">
             </label>
 
             <div class="field-row">
                 <label class="field">
                     <span>App URL</span>
-                    <input type="url" name="app_url" value="<?= htmlspecialchars($defaultUrl, ENT_QUOTES, 'UTF-8') ?>" required>
+                    <input type="url" name="app_url" value="<?= htmlspecialchars($prefill['app_url'], ENT_QUOTES, 'UTF-8') ?>" required>
                 </label>
                 <label class="field">
                     <span>Default Timezone</span>
-                    <input type="text" name="timezone" value="Africa/Johannesburg" required>
+                    <input type="text" name="timezone" value="<?= htmlspecialchars($prefill['timezone'], ENT_QUOTES, 'UTF-8') ?>" required>
                 </label>
             </div>
 
             <label class="field">
                 <span>GitHub Repo for Update Checks (optional, e.g. owner/repo)</span>
-                <input type="text" name="github_repo" placeholder="your-org/social-media-planner">
+                <input type="text" name="github_repo" value="<?= htmlspecialchars($prefill['github_repo'], ENT_QUOTES, 'UTF-8') ?>" placeholder="your-org/social-media-planner">
             </label>
 
             <hr style="border:none;border-top:1px solid var(--border);margin:0.25rem 0;">

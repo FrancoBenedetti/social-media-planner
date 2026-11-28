@@ -14,13 +14,21 @@ if (!is_file($rootDir . '/.env')) {
 $config = require $rootDir . '/src/bootstrap.php';
 $pdo = Database::connect($config['db']);
 
+try {
+    $userRepo = new UserRepository($pdo);
+    $userCount = $userRepo->countUsers();
+} catch (PDOException) {
+    // Database connected, but schema is not initialized yet
+    header('Location: install.php');
+    exit;
+}
+
 if (Auth::user($pdo) !== null) {
     header('Location: index.php');
     exit;
 }
 
-$userRepo = new UserRepository($pdo);
-$isFirstRun = $userRepo->countUsers() === 0;
+$isFirstRun = $userCount === 0;
 $error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
