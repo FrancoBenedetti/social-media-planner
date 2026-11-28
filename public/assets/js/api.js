@@ -87,4 +87,33 @@ export const api = {
         request('posts.approve', { method: 'POST', body: JSON.stringify({ id, comment }) }),
     rejectPost: (id, comment = '') =>
         request('posts.reject', { method: 'POST', body: JSON.stringify({ id, comment }) }),
+    getAnalytics: async (workspaceId, days = 30, platform = 'all') => {
+        const params = new URLSearchParams({
+            action: 'analytics.summary',
+            workspace_id: String(workspaceId),
+            days: String(days),
+            platform,
+        });
+        const res = await fetch(`${API_BASE}?${params.toString()}`);
+        if (res.status === 401) {
+            window.location.href = 'login.php';
+            throw new Error('Authentication required');
+        }
+        const data = await res.json();
+        if (!res.ok) {
+            throw new Error(data.error || `HTTP ${res.status}`);
+        }
+        return data;
+    },
+    syncAnalytics: (workspaceId) =>
+        request('analytics.sync', { method: 'POST', body: JSON.stringify({ workspace_id: workspaceId }) }),
+    getAnalyticsCsvUrl: (workspaceId, days = 30, platform = 'all') => {
+        const params = new URLSearchParams({
+            action: 'analytics.export_csv',
+            workspace_id: String(workspaceId),
+            days: String(days),
+            platform,
+        });
+        return `${API_BASE}?${params.toString()}`;
+    },
 };

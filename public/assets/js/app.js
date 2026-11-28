@@ -1,4 +1,5 @@
 import { api } from './api.js';
+import { loadAnalytics } from './analytics.js';
 import {
     ensureTemporal,
     formatUtcSqlTime,
@@ -38,6 +39,7 @@ const els = {
     igGrid: document.getElementById('ig-grid'),
     calendarView: document.getElementById('calendar-view'),
     igGridView: document.getElementById('ig-grid-view'),
+    analyticsView: document.getElementById('analytics-view'),
     dialog: document.getElementById('composer-dialog'),
     form: document.getElementById('composer-form'),
     channelList: document.getElementById('channel-checkboxes'),
@@ -451,6 +453,9 @@ async function loadWorkspace(workspaceId) {
     );
 
     renderAll();
+    if (state.activeView === 'analytics') {
+        await loadAnalytics(state.activeWorkspaceId);
+    }
 }
 
 function bindEvents() {
@@ -606,6 +611,12 @@ function bindEvents() {
             state.activeView = view;
             els.calendarView.hidden = view !== 'calendar';
             els.igGridView.hidden = view !== 'ig-grid';
+            if (els.analyticsView) {
+                els.analyticsView.hidden = view !== 'analytics';
+            }
+            if (view === 'analytics' && state.activeWorkspaceId) {
+                loadAnalytics(state.activeWorkspaceId);
+            }
         });
     });
 

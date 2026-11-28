@@ -6,6 +6,8 @@ use App\ApprovalRepository;
 use App\Auth;
 use App\Database;
 use App\MediaRepository;
+use App\MetricsRepository;
+use App\MetricsSyncService;
 use App\PostRepository;
 use App\UserRepository;
 use App\WorkspaceRepository;
@@ -56,6 +58,47 @@ try {
             exit;
         }
         echo json_encode(['users' => $userRepo->listAll()], JSON_THROW_ON_ERROR);
+        exit;
+    }
+
+    if ($method === 'GET' && ($action === 'analytics.summary' || $action === 'analytics.export_csv')) {
+        $workspaceId = (int) ($_GET['workspace_id'] ?? 1);
+        $days = max(1, min(365, (int) ($_GET['days'] ?? 30)));
+        $platform = isset($_GET['platform']) ? trim((string) $_GET['platform']) : null;
+        $endDate = isset($_GET['end']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $_GET['end'])
+            ? (string) $_GET['end']
+            : gmdate('Y-m-d');
+        $startDate = isset($_GET['start']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $_GET['start'])
+            ? (string) $_GET['start']
+            : gmdate('Y-m-d', strtotime($endDate . ' -' . ($days - 1) . ' days'));
+
+        $metricsRepo = new MetricsRepository($pdo);
+        $data = $metricsRepo->getWorkspaceAnalytics($workspaceId, $startDate, $endDate, $platform);
+
+        if ($action === 'analytics.export_csv') {
+            header('Content-Type: text/csv; charset=utf-8');
+            header('Content-Disposition: attachment; filename="analytics_' . $workspaceId . '_' . $startDate . '_to_' . $endDate . '.csv"');
+            $out = fopen('php://output', 'w');
+            fputcsv($out, ['Section', 'Date / Platform', 'Followers / Format', 'Impressions', 'Reach', 'Interactions', 'Engagement Rate %']);
+            foreach ($data['time_series'] as $pt) {
+                fputcsv($out, ['Daily', $pt['date'], $pt['followers'], $pt['impressions'], $pt['reach'], $pt['interactions'], '']);
+            }
+            foreach ($data['top_posts'] as $post) {
+                fputcsv($out, [
+                    'Post',
+                    $post['published_at'] . ' (' . $post['platform'] . ')',
+                    $post['format_type'],
+                    $post['impressions'],
+                    $post['reach'],
+                    $post['interactions'],
+                    $post['engagement_rate'],
+                ]);
+            }
+            fclose($out);
+            exit;
+        }
+
+        echo json_encode($data, JSON_THROW_ON_ERROR);
         exit;
     }
 
@@ -212,6 +255,19 @@ try {
         }
 
         if (str_starts_with($action, 'users.')) {
+            if ($action === 'analytics.sync') {
+                $workspaceId = (int) ($payload['workspace_id'] ?? 0);
+                if ($workspaceId <= 0) {
+                    http_response_code(422);
+                    echo json_encode(['error' => 'workspace_id is required.']);
+                    exit;
+                }
+                $sync = new MetricsSyncService($pdo, (string) ($config['app']['key'] ?? ''));
+                $result = $sync->syncWorkspace($workspaceId);
+                echo json_encode(['ok' => true, 'sync' => $result], JSON_THROW_ON_ERROR);
+                exit;
+            }
+
             if ($currentUser['role'] !== 'admin') {
                 http_response_code(403);
                 echo json_encode(['error' => 'Admin access required.']);

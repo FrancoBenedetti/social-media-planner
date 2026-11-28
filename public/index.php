@@ -47,6 +47,7 @@ if ($currentUser['role'] === 'admin') {
             <div class="view-toggle" role="group" aria-label="View Mode">
                 <button type="button" class="btn btn--ghost is-active" data-view="calendar">Calendar</button>
                 <button type="button" class="btn btn--ghost" data-view="ig-grid">IG Grid Preview</button>
+                <button type="button" class="btn btn--ghost" data-view="analytics">Analytics</button>
             </div>
             <?php if ($currentUser['role'] !== 'viewer'): ?>
                 <button type="button" id="open-composer-btn" class="btn btn--primary" command="show-modal" commandfor="composer-dialog">
@@ -102,6 +103,8 @@ if ($currentUser['role'] === 'admin') {
                 </div>
                 <div id="ig-grid" class="ig-grid"></div>
             </div>
+
+            <div id="analytics-view" class="analytics-view" hidden></div>
         </section>
     </main>
 

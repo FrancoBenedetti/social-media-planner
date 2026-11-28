@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 use App\Database;
+use App\MetricsSyncService;
 use App\PostRepository;
 use App\SchedulerService;
 
@@ -15,5 +16,9 @@ $scheduler = new SchedulerService(
     $pdo
 );
 $summary = $scheduler->runOnce(20);
+$metricsSummary = null;
+if (($config['app']['key'] ?? '') !== '') {
+    $metricsSummary = (new MetricsSyncService($pdo, $config['app']['key']))->syncAll();
+}
 
-echo json_encode($summary, JSON_THROW_ON_ERROR) . "\n";
+echo json_encode(['scheduler' => $summary, 'metrics' => $metricsSummary], JSON_THROW_ON_ERROR) . "\n";

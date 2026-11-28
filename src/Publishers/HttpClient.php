@@ -16,23 +16,41 @@ final class HttpClient
         $this->mockHandler = $mockHandler;
     }
 
+    public function getJson(string $url, array $headers = []): array
+    {
+        return $this->executeRequest('GET', $url, null, $headers);
+    }
+
     public function postJson(string $url, array $payload, array $headers = []): array
     {
         $encoded = json_encode($payload, JSON_THROW_ON_ERROR);
         $allHeaders = array_merge(['Content-Type: application/json'], $headers);
 
+        return $this->executeRequest('POST', $url, $encoded, $allHeaders, $payload);
+    }
+
+    private function executeRequest(
+        string $method,
+        string $url,
+        ?string $body,
+        array $headers,
+        array $mockPayload = []
+    ): array {
         if ($this->mockHandler !== null) {
-            return ($this->mockHandler)('POST', $url, $payload, $allHeaders);
+            return ($this->mockHandler)($method, $url, $mockPayload, $headers);
         }
 
         $ch = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_POST => true,
-            CURLOPT_POSTFIELDS => $encoded,
-            CURLOPT_HTTPHEADER => $allHeaders,
+        $opts = [
+            CURLOPT_HTTPHEADER => $headers,
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_TIMEOUT => 20,
-        ]);
+        ];
+        if ($method === 'POST') {
+            $opts[CURLOPT_POST] = true;
+            $opts[CURLOPT_POSTFIELDS] = $body ?? '';
+        }
+        curl_setopt_array($ch, $opts);
 
         $raw = curl_exec($ch);
         $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);

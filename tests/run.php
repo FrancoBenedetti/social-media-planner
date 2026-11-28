@@ -12,6 +12,8 @@ use App\ChannelRepository;
 use App\Crypto;
 use App\Database;
 use App\MediaRepository;
+use App\MetricsRepository;
+use App\MetricsSyncService;
 use App\Migrator;
 use App\PostRepository;
 use App\Publishers\HttpClient;
@@ -494,6 +496,114 @@ try {
         $resErr = $offline->check(true);
         assertTrue(!$resErr['update_available']);
         assertSame('Network timeout', $resErr['error']);
+    });
+
+    test('MetricsRepository aggregates daily channel metrics, post metrics, and continuous time series', function () use ($pdo, $postRepo): void {
+        $pdo->prepare("INSERT INTO workspaces (name, timezone) VALUES ('__MetricsRepo__', 'UTC')")->execute();
+        $repoWsId = (int) $pdo->lastInsertId();
+
+        try {
+            $pdo->prepare(
+                "INSERT INTO channel_connections (workspace_id, platform, account_name, account_handle, status)
+                 VALUES (:ws, 'instagram', 'Repo IG', '@repo_ig', 'connected')"
+            )->execute(['ws' => $repoWsId]);
+            $repoChId = (int) $pdo->lastInsertId();
+
+            $metricsRepo = new MetricsRepository($pdo);
+            $day1 = gmdate('Y-m-d', strtotime('-2 days'));
+            $day2 = gmdate('Y-m-d');
+
+            $metricsRepo->upsertChannelDailyMetric($repoChId, $day1, [
+                'followers_count' => 100,
+                'impressions' => 450,
+                'reach' => 300,
+                'profile_views' => 25,
+            ]);
+            $metricsRepo->upsertChannelDailyMetric($repoChId, $day2, [
+                'followers_count' => 112,
+                'impressions' => 600,
+                'reach' => 400,
+                'profile_views' => 40,
+            ]);
+
+            $postId = $postRepo->create([
+                'workspace_id' => $repoWsId,
+                'title' => 'Analytics Test Post',
+                'base_caption' => 'Testing post metrics',
+                'hashtags' => '#test',
+                'scheduled_at' => gmdate('Y-m-d H:i:s'),
+                'channel_ids' => [$repoChId],
+                'format_type' => 'feed',
+            ]);
+            $tStmt = $pdo->prepare('SELECT id FROM post_targets WHERE post_id = :pid LIMIT 1');
+            $tStmt->execute(['pid' => $postId]);
+            $targetId = (int) $tStmt->fetchColumn();
+            $pdo->prepare("UPDATE post_targets SET publish_status = 'published', external_post_id = 'ig_media_99', published_at = UTC_TIMESTAMP() WHERE id = :id")
+                ->execute(['id' => $targetId]);
+
+            $metricsRepo->upsertPostMetric($targetId, [
+                'impressions' => 500,
+                'reach' => 350,
+                'likes' => 40,
+                'comments' => 10,
+                'shares' => 5,
+                'saves' => 15,
+                'video_views' => 0,
+            ]);
+
+            $analytics = $metricsRepo->getWorkspaceAnalytics($repoWsId, $day1, $day2);
+            assertSame(112, $analytics['summary']['followers']);
+            assertSame(12, $analytics['summary']['followers_delta']);
+            assertSame(1050, $analytics['summary']['impressions']);
+            assertSame(70, $analytics['summary']['interactions']);
+            assertSame(10.0, $analytics['summary']['engagement_rate']);
+            assertSame(3, count($analytics['time_series']), 'Should fill missing middle day');
+            assertSame(100, $analytics['time_series'][1]['followers'], 'Middle day should carry forward followers');
+            assertSame(1, count($analytics['top_posts']));
+            assertSame(70, $analytics['top_posts'][0]['interactions']);
+        } finally {
+            $pdo->prepare('DELETE FROM workspaces WHERE id = :id')->execute(['id' => $repoWsId]);
+        }
+    });
+
+    test('MetricsSyncService syncs Meta IG and LinkedIn organization metrics via mocked HttpClient', function () use ($pdo): void {
+        $key = bin2hex(random_bytes(16));
+        $encToken = Crypto::encrypt('tok_test_123', $key);
+
+        $pdo->prepare("INSERT INTO workspaces (name, timezone) VALUES ('__MetricsSync__', 'UTC')")->execute();
+        $syncWsId = (int) $pdo->lastInsertId();
+
+        try {
+            $pdo->prepare(
+                "INSERT INTO channel_connections (workspace_id, platform, account_name, external_account_id, encrypted_access_token, status)
+                 VALUES (:ws, 'linkedin', 'Org Page', 'urn:li:organization:555', :tok, 'connected')"
+            )->execute(['ws' => $syncWsId, 'tok' => $encToken]);
+            $liChannelId = (int) $pdo->lastInsertId();
+
+            $mockHttp = new HttpClient(static function (string $method, string $url): array {
+                assertSame('GET', $method);
+                if (str_contains($url, 'organizationalEntityFollowerStatistics')) {
+                    return ['elements' => [['followerCountsByAssociationType' => [['followerCounts' => ['organicFollowerCount' => 250, 'paidFollowerCount' => 10]]]]]];
+                }
+                if (str_contains($url, 'organizationPageStatistics')) {
+                    return ['elements' => [['totalPageStatistics' => ['views' => ['allPageViews' => ['pageViews' => 88]]]]]];
+                }
+                return [];
+            });
+
+            $sync = new MetricsSyncService($pdo, $key, $mockHttp);
+            $res = $sync->syncWorkspace($syncWsId);
+            assertSame(1, $res['channels_synced'], 'LinkedIn organization channel should sync');
+            assertSame([], $res['errors']);
+
+            $row = $pdo->prepare('SELECT followers_count, profile_views FROM channel_daily_metrics WHERE channel_id = :cid');
+            $row->execute(['cid' => $liChannelId]);
+            $saved = $row->fetch();
+            assertSame(260, (int) $saved['followers_count']);
+            assertSame(88, (int) $saved['profile_views']);
+        } finally {
+            $pdo->prepare('DELETE FROM workspaces WHERE id = :id')->execute(['id' => $syncWsId]);
+        }
     });
 } finally {
     // Cleanup test workspace & test user
