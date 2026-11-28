@@ -6,6 +6,7 @@ declare(strict_types=1);
  * Usage: php tests/run.php
  */
 
+use App\AiAssistant;
 use App\ApprovalRepository;
 use App\ChannelRepository;
 use App\Crypto;
@@ -385,6 +386,81 @@ try {
         $posts = $postRepo->listByWorkspace($testWorkspaceId);
         $match = array_values(array_filter($posts, static fn(array $p): bool => (int) $p['id'] === $postId));
         assertSame('queued', $match[0]['targets'][0]['publish_status']);
+    });
+
+    test('MediaRepository stores MP4 video with custom cover and PostRepository saves tagged_accounts', function () use ($pdo, $postRepo, $testWorkspaceId, $testChannelId): void {
+        $mediaRepo = new MediaRepository($pdo);
+        $publicDir = dirname(__DIR__) . '/public';
+
+        // Minimal ISO Base Media File (MP4) ftyp header recognized by libmagic/finfo
+        $mp4Bytes = hex2bin('000000186674797069736f6d0000020069736f6d69736f326d703431');
+        $pngBytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=');
+
+        $tmpVid = sys_get_temp_dir() . '/vid_' . bin2hex(random_bytes(4)) . '.mp4';
+        $tmpCover = sys_get_temp_dir() . '/cov_' . bin2hex(random_bytes(4)) . '.png';
+        file_put_contents($tmpVid, $mp4Bytes);
+        file_put_contents($tmpCover, $pngBytes);
+
+        try {
+            $vid = $mediaRepo->storeValidatedMedia($testWorkspaceId, $tmpVid, $publicDir, false);
+            assertSame('video', $vid['media_type']);
+
+            $coverPath = $mediaRepo->attachCoverImage($vid['id'], $testWorkspaceId, $tmpCover, $publicDir, false);
+            assertTrue(is_file($publicDir . '/' . $coverPath), 'Cover image should exist on disk');
+
+            $postId = $postRepo->create([
+                'workspace_id' => $testWorkspaceId,
+                'title' => 'Reel Test',
+                'base_caption' => 'Watch this reel',
+                'hashtags' => '#reels',
+                'tagged_accounts' => '@partner1, @creator2',
+                'first_comment' => '',
+                'format_type' => 'reel',
+                'channel_ids' => [$testChannelId],
+                'media_ids' => [$vid['id']],
+                'scheduled_at' => null,
+                'status' => 'draft',
+            ]);
+
+            $posts = $postRepo->listByWorkspace($testWorkspaceId);
+            $match = array_values(array_filter($posts, static fn(array $p): bool => (int) $p['id'] === $postId));
+            assertSame('@partner1, @creator2', $match[0]['targets'][0]['tagged_accounts']);
+            assertSame($coverPath, $match[0]['media'][0]['cover_image_path']);
+
+            $mediaRepo->deleteAsset($vid['id'], $testWorkspaceId, $publicDir);
+            assertTrue(!is_file($publicDir . '/' . $vid['file_path']), 'Video should be deleted');
+            assertTrue(!is_file($publicDir . '/' . $coverPath), 'Cover should be deleted with video');
+        } finally {
+            @unlink($tmpVid);
+            @unlink($tmpCover);
+        }
+    });
+
+    test('AiAssistant handles missing API key gracefully and parses mocked suggestion', function (): void {
+        $unconfigured = new AiAssistant('https://api.openai.com/v1/chat/completions', '');
+        $threw = false;
+        try {
+            $unconfigured->suggest('Summer sale');
+        } catch (RuntimeException) {
+            $threw = true;
+        }
+        assertTrue($threw, 'Should throw clear error when AI_API_KEY is empty');
+
+        $mockHttp = new HttpClient(fn(): array => [
+            'choices' => [[
+                'message' => [
+                    'content' => json_encode([
+                        'caption' => 'Brighten your weekend with our summer drop!',
+                        'hashtags' => '#summer #newdrop',
+                    ]),
+                ],
+            ]],
+        ]);
+
+        $ai = new AiAssistant('https://api.openai.com/v1/chat/completions', 'sk-test', 'gpt-4o-mini', $mockHttp);
+        $res = $ai->suggest('Summer drop', 'instagram');
+        assertSame('Brighten your weekend with our summer drop!', $res['caption']);
+        assertSame('#summer #newdrop', $res['hashtags']);
     });
 } finally {
     // Cleanup test workspace & test user

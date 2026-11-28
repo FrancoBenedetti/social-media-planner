@@ -119,20 +119,29 @@ $csrf = Auth::csrfToken();
                     </div>
 
                     <label class="field">
-                        <span>Images / Carousel Slides (JPEG, PNG, WebP, GIF)</span>
-                        <input type="file" id="media-upload-input" accept="image/jpeg,image/png,image/webp,image/gif" multiple>
+                        <span>Media / Carousel / Reel Video (JPEG, PNG, WebP, GIF, MP4, MOV)</span>
+                        <input type="file" id="media-upload-input" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime" multiple>
                     </label>
-                    <div id="composer-media-list" class="media-strip" aria-label="Uploaded carousel slides"></div>
+                    <div id="composer-media-list" class="media-strip" aria-label="Uploaded media slides"></div>
 
-                    <label class="field">
-                        <span>Caption</span>
-                        <textarea name="base_caption" rows="5" required placeholder="Write your post caption..."></textarea>
-                    </label>
+                    <div class="field">
+                        <div class="preview-header-row">
+                            <span>Caption</span>
+                            <button type="button" id="ai-suggest-btn" class="btn btn--ghost">AI Suggest</button>
+                        </div>
+                        <textarea name="base_caption" rows="5" required placeholder="Write your post caption or topic for AI Suggest..."></textarea>
+                    </div>
 
-                    <label class="field">
-                        <span>Hashtags</span>
-                        <input type="text" name="hashtags" placeholder="#marketing #socialmedia">
-                    </label>
+                    <div class="field-row">
+                        <label class="field">
+                            <span>Hashtags</span>
+                            <input type="text" name="hashtags" placeholder="#marketing #socialmedia">
+                        </label>
+                        <label class="field">
+                            <span>Tag Accounts (optional)</span>
+                            <input type="text" name="tagged_accounts" placeholder="@partner1, @creator2">
+                        </label>
+                    </div>
 
                     <label class="field">
                         <span>First Comment (IG / LinkedIn)</span>
@@ -164,6 +173,7 @@ $csrf = Auth::csrfToken();
                         <div id="preview-media" class="preview-card__media">
                             <span id="preview-media-placeholder">Media Placeholder (1:1 / 4:5)</span>
                             <img id="preview-image" alt="Post preview" hidden>
+                            <video id="preview-video" controls muted playsinline hidden></video>
                             <span id="preview-carousel-badge" class="badge preview-carousel-badge" hidden></span>
                         </div>
                         <p id="preview-caption" class="preview-card__caption">Your caption preview appears here...</p>

@@ -375,7 +375,8 @@ dialog::backdrop {
     overflow: hidden;
 }
 
-.preview-card__media img {
+.preview-card__media img,
+.preview-card__media video {
     width: 100%;
     height: 100%;
     object-fit: cover;

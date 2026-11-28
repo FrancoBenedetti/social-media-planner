@@ -36,7 +36,7 @@ final class PostRepository
 
         $tStmt = $this->pdo->prepare(
             "SELECT pt.id, pt.post_id, pt.channel_id, pt.format_type, pt.first_comment,
-                    pt.publish_status, cc.platform, cc.account_handle
+                    pt.tagged_accounts, pt.publish_status, cc.platform, cc.account_handle
              FROM post_targets pt
              INNER JOIN channel_connections cc ON cc.id = pt.channel_id
              WHERE pt.post_id IN ({$placeholders})
@@ -87,15 +87,16 @@ final class PostRepository
 
             if (is_array($channelIds) && $channelIds !== []) {
                 $tStmt = $this->pdo->prepare(
-                    'INSERT INTO post_targets (post_id, channel_id, format_type, first_comment, scheduled_at, publish_status)
-                     VALUES (:post_id, :channel_id, :format_type, :first_comment, :scheduled_at, :publish_status)'
+                    'INSERT INTO post_targets (post_id, channel_id, format_type, first_comment, tagged_accounts, scheduled_at, publish_status)
+                     VALUES (:post_id, :channel_id, :format_type, :first_comment, :tagged_accounts, :scheduled_at, :publish_status)'
                 );
                 foreach ($channelIds as $channelId) {
                     $tStmt->execute([
                         'post_id' => $postId,
                         'channel_id' => (int) $channelId,
                         'format_type' => $data['format_type'] ?? 'feed',
-                        'first_comment' => $data['first_comment'] ?: null,
+                        'first_comment' => !empty($data['first_comment']) ? $data['first_comment'] : null,
+                        'tagged_accounts' => !empty($data['tagged_accounts']) ? $data['tagged_accounts'] : null,
                         'scheduled_at' => $scheduledAt,
                         'publish_status' => $targetStatus,
                     ]);

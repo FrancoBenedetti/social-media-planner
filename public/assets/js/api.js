@@ -63,6 +63,24 @@ export const api = {
     },
     deleteMedia: (id, workspaceId) =>
         request('media.delete', { method: 'POST', body: JSON.stringify({ id, workspace_id: workspaceId }) }),
+    uploadVideoCover: async (workspaceId, assetId, file) => {
+        const fd = new FormData();
+        fd.append('workspace_id', String(workspaceId));
+        fd.append('asset_id', String(assetId));
+        fd.append('file', file);
+        const res = await fetch(`${API_BASE}?action=media.upload_cover`, {
+            method: 'POST',
+            headers: { 'X-CSRF-Token': getCsrfToken() },
+            body: fd,
+        });
+        const data = await res.json();
+        if (!res.ok) {
+            throw new Error(data.error || `HTTP ${res.status}`);
+        }
+        return data;
+    },
+    aiSuggest: (topic, platform, tone = 'engaging') =>
+        request('ai.suggest', { method: 'POST', body: JSON.stringify({ topic, platform, tone }) }),
     submitApproval: (id) =>
         request('posts.submit_approval', { method: 'POST', body: JSON.stringify({ id }) }),
     approvePost: (id, comment = '') =>

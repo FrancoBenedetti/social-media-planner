@@ -21,4 +21,9 @@ return [
         'user' => Env::get('DB_USER', 'planner_user'),
         'pass' => Env::get('DB_PASS', ''),
     ],
+    'ai' => [
+        'url' => Env::get('AI_API_URL', 'https://api.openai.com/v1/chat/completions'),
+        'key' => Env::get('AI_API_KEY', ''),
+        'model' => Env::get('AI_MODEL', 'gpt-4o-mini'),
+    ],
 ];

@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+use App\AiAssistant;
 use App\ApprovalRepository;
 use App\Auth;
 use App\Database;
@@ -71,8 +72,28 @@ try {
             exit;
         }
         $mediaRepo = new MediaRepository($pdo);
-        $asset = $mediaRepo->uploadImage($workspaceId, $_FILES['file'] ?? [], __DIR__);
+        $asset = $mediaRepo->uploadMedia($workspaceId, $_FILES['file'] ?? [], __DIR__);
         echo json_encode(['ok' => true, 'asset' => $asset], JSON_THROW_ON_ERROR);
+        exit;
+    }
+
+    if ($method === 'POST' && $action === 'media.upload_cover') {
+        if ($currentUser['role'] === 'viewer') {
+            http_response_code(403);
+            echo json_encode(['error' => 'Viewers have read-only access.']);
+            exit;
+        }
+        $workspaceId = (int) ($_POST['workspace_id'] ?? 0);
+        $assetId = (int) ($_POST['asset_id'] ?? 0);
+        $file = $_FILES['file'] ?? [];
+        if ($workspaceId <= 0 || $assetId <= 0 || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+            http_response_code(422);
+            echo json_encode(['error' => 'workspace_id, asset_id, and cover image file are required.']);
+            exit;
+        }
+        $mediaRepo = new MediaRepository($pdo);
+        $coverPath = $mediaRepo->attachCoverImage($assetId, $workspaceId, (string) $file['tmp_name'], __DIR__, true);
+        echo json_encode(['ok' => true, 'cover_image_path' => $coverPath], JSON_THROW_ON_ERROR);
         exit;
     }
 
@@ -168,6 +189,26 @@ try {
                 echo json_encode(['ok' => true]);
                 exit;
             }
+        }
+
+        if ($action === 'ai.suggest') {
+            if ($currentUser['role'] === 'viewer') {
+                http_response_code(403);
+                echo json_encode(['error' => 'Viewers have read-only access.']);
+                exit;
+            }
+            $ai = new AiAssistant(
+                $config['ai']['url'],
+                $config['ai']['key'],
+                $config['ai']['model']
+            );
+            $suggestion = $ai->suggest(
+                (string) ($payload['topic'] ?? ''),
+                (string) ($payload['platform'] ?? 'instagram'),
+                (string) ($payload['tone'] ?? 'engaging')
+            );
+            echo json_encode(['ok' => true] + $suggestion, JSON_THROW_ON_ERROR);
+            exit;
         }
 
         if (str_starts_with($action, 'users.')) {

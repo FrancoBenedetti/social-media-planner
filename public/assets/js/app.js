@@ -51,6 +51,7 @@ const els = {
     mediaUploadInput: document.getElementById('media-upload-input'),
     composerMediaList: document.getElementById('composer-media-list'),
     previewImage: document.getElementById('preview-image'),
+    previewVideo: document.getElementById('preview-video'),
     previewMediaPlaceholder: document.getElementById('preview-media-placeholder'),
     previewCarouselBadge: document.getElementById('preview-carousel-badge'),
     rescheduleDialog: document.getElementById('reschedule-dialog'),
@@ -275,9 +276,24 @@ function renderComposerMedia() {
         const wrap = document.createElement('div');
         wrap.className = 'media-thumb';
 
-        const img = document.createElement('img');
-        img.src = asset.file_path;
-        img.alt = `Slide ${idx + 1}`;
+        if (asset.media_type === 'video') {
+            const vidThumb = document.createElement('img');
+            vidThumb.src = asset.cover_image_path || '';
+            vidThumb.alt = asset.cover_image_path ? `Video cover ${idx + 1}` : `Video ${idx + 1}`;
+            if (!asset.cover_image_path) {
+                const badge = document.createElement('div');
+                badge.className = 'badge';
+                badge.textContent = 'VIDEO';
+                wrap.append(badge);
+            } else {
+                wrap.append(vidThumb);
+            }
+        } else {
+            const img = document.createElement('img');
+            img.src = asset.file_path;
+            img.alt = `Slide ${idx + 1}`;
+            wrap.append(img);
+        }
 
         const controls = document.createElement('div');
         controls.className = 'media-thumb__controls';
@@ -310,16 +326,46 @@ function renderComposerMedia() {
         });
 
         controls.append(leftBtn, rightBtn, delBtn);
-        wrap.append(img, controls);
+
+        if (asset.media_type === 'video') {
+            const coverBtn = document.createElement('button');
+            coverBtn.type = 'button';
+            coverBtn.textContent = 'Cover';
+            coverBtn.addEventListener('click', () => {
+                const picker = document.createElement('input');
+                picker.type = 'file';
+                picker.accept = 'image/jpeg,image/png,image/webp,image/gif';
+                picker.addEventListener('change', async () => {
+                    const file = picker.files?.[0];
+                    if (!file) return;
+                    const res = await api.uploadVideoCover(state.activeWorkspaceId, asset.id, file);
+                    asset.cover_image_path = res.cover_image_path;
+                    renderComposerMedia();
+                });
+                picker.click();
+            });
+            controls.append(coverBtn);
+        }
+
+        wrap.append(controls);
         return wrap;
     });
 
     els.composerMediaList.replaceChildren(...thumbs);
 
     if (state.composerMedia.length > 0) {
-        els.previewImage.src = state.composerMedia[0].file_path;
-        els.previewImage.hidden = false;
+        const first = state.composerMedia[0];
         els.previewMediaPlaceholder.hidden = true;
+        if (first.media_type === 'video') {
+            els.previewImage.hidden = true;
+            els.previewVideo.src = first.file_path;
+            els.previewVideo.poster = first.cover_image_path || '';
+            els.previewVideo.hidden = false;
+        } else {
+            els.previewVideo.hidden = true;
+            els.previewImage.src = first.file_path;
+            els.previewImage.hidden = false;
+        }
         if (state.composerMedia.length > 1) {
             els.previewCarouselBadge.textContent = `1 / ${state.composerMedia.length}`;
             els.previewCarouselBadge.hidden = false;
@@ -328,6 +374,7 @@ function renderComposerMedia() {
         }
     } else {
         els.previewImage.hidden = true;
+        els.previewVideo.hidden = true;
         els.previewMediaPlaceholder.hidden = false;
         els.previewCarouselBadge.hidden = true;
     }
@@ -530,6 +577,21 @@ function bindEvents() {
         renderComposerMedia();
     });
 
+    document.getElementById('ai-suggest-btn')?.addEventListener('click', async () => {
+        const captionEl = els.form.querySelector('textarea[name="base_caption"]');
+        const tagsEl = els.form.querySelector('input[name="hashtags"]');
+        const topic = captionEl.value.trim() || window.prompt('Enter a topic or product to write about:');
+        if (!topic) return;
+        try {
+            const res = await api.aiSuggest(topic, state.previewPlatform);
+            captionEl.value = res.caption || captionEl.value;
+            if (res.hashtags) tagsEl.value = res.hashtags;
+            updatePlatformPreview();
+        } catch (err) {
+            alert(`AI Assistant: ${err.message}`);
+        }
+    });
+
     async function submitPost(forceDraft = false) {
         const fd = new FormData(els.form);
         const channelIds = fd.getAll('channel_ids').map(Number);
@@ -541,6 +603,7 @@ function bindEvents() {
             title: fd.get('title'),
             base_caption: fd.get('base_caption'),
             hashtags: fd.get('hashtags'),
+            tagged_accounts: fd.get('tagged_accounts'),
             first_comment: fd.get('first_comment'),
             format_type: fd.get('format_type'),
             channel_ids: channelIds,
