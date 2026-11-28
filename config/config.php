@@ -13,6 +13,8 @@ return [
         'timezone' => Env::get('APP_TIMEZONE', 'Africa/Johannesburg'),
         'key' => Env::get('APP_KEY', ''),
         'cron_secret' => Env::get('CRON_SECRET', ''),
+        'github_repo' => Env::get('GITHUB_REPO', ''),
+        'version' => trim((string) (@file_get_contents(dirname(__DIR__) . '/VERSION') ?: '1.0.0')),
     ],
     'db' => [
         'host' => Env::get('DB_HOST', '127.0.0.1'),

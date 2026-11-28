@@ -5,7 +5,13 @@ use App\Auth;
 use App\Database;
 use App\UserRepository;
 
-$config = require dirname(__DIR__) . '/src/bootstrap.php';
+$rootDir = dirname(__DIR__);
+if (!is_file($rootDir . '/.env')) {
+    header('Location: install.php');
+    exit;
+}
+
+$config = require $rootDir . '/src/bootstrap.php';
 $pdo = Database::connect($config['db']);
 
 if (Auth::user($pdo) !== null) {

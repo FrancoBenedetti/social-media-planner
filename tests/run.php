@@ -12,11 +12,13 @@ use App\ChannelRepository;
 use App\Crypto;
 use App\Database;
 use App\MediaRepository;
+use App\Migrator;
 use App\PostRepository;
 use App\Publishers\HttpClient;
 use App\Publishers\LinkedInPublisher;
 use App\Publishers\MetaGraphPublisher;
 use App\Publishers\PublishException;
+use App\ReleaseChecker;
 use App\SchedulerService;
 use App\UserRepository;
 
@@ -461,6 +463,37 @@ try {
         $res = $ai->suggest('Summer drop', 'instagram');
         assertSame('Brighten your weekend with our summer drop!', $res['caption']);
         assertSame('#summer #newdrop', $res['hashtags']);
+    });
+
+    test('Migrator tracks applied migrations idempotently', function () use ($pdo): void {
+        $sqlDir = dirname(__DIR__) . '/sql';
+        Migrator::runPending($pdo, $sqlDir);
+        $pending = Migrator::getPending($pdo, $sqlDir);
+        assertSame(0, count($pending), 'All SQL migrations should be recorded in schema_migrations');
+    });
+
+    test('ReleaseChecker detects newer GitHub release and handles equal/offline gracefully', function (): void {
+        $newer = new ReleaseChecker('1.0.0', 'acme/planner', fn(): array => [
+            'tag_name' => 'v1.2.0',
+            'html_url' => 'https://github.com/acme/planner/releases/tag/v1.2.0',
+            'zipball_url' => 'https://api.github.com/repos/acme/planner/zipball/v1.2.0',
+            'body' => 'Added analytics',
+        ]);
+        $resNew = $newer->check(true);
+        assertTrue($resNew['update_available'], 'v1.2.0 should be detected as newer than 1.0.0');
+        assertSame('1.2.0', $resNew['latest_version']);
+
+        $same = new ReleaseChecker('1.2.0', 'acme/planner', fn(): array => [
+            'tag_name' => 'v1.2.0',
+        ]);
+        assertTrue(!$same->check(true)['update_available'], 'Same version should not prompt update');
+
+        $offline = new ReleaseChecker('1.0.0', 'acme/planner', function (): array {
+            throw new RuntimeException('Network timeout');
+        });
+        $resErr = $offline->check(true);
+        assertTrue(!$resErr['update_available']);
+        assertSame('Network timeout', $resErr['error']);
     });
 } finally {
     // Cleanup test workspace & test user

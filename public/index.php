@@ -3,11 +3,30 @@ declare(strict_types=1);
 
 use App\Auth;
 use App\Database;
+use App\Migrator;
+use App\ReleaseChecker;
 
-$config = require dirname(__DIR__) . '/src/bootstrap.php';
+$rootDir = dirname(__DIR__);
+if (!is_file($rootDir . '/.env')) {
+    header('Location: install.php');
+    exit;
+}
+
+$config = require $rootDir . '/src/bootstrap.php';
 $pdo = Database::connect($config['db']);
 $currentUser = Auth::requireAuthPage($pdo);
 $csrf = Auth::csrfToken();
+
+$updatePrompt = null;
+if ($currentUser['role'] === 'admin') {
+    $releaseInfo = (new ReleaseChecker($config['app']['version'], $config['app']['github_repo']))->check();
+    $pendingSql = Migrator::getPending($pdo, $rootDir . '/sql');
+    if ($releaseInfo['update_available'] || $pendingSql !== []) {
+        $updatePrompt = $releaseInfo['update_available']
+            ? 'Update v' . $releaseInfo['latest_version'] . ' Available'
+            : count($pendingSql) . ' Pending Migration(s)';
+    }
+}
 ?><!DOCTYPE html>
 <html lang="en">
 <head>
@@ -37,6 +56,9 @@ $csrf = Auth::csrfToken();
             <?php endif; ?>
             <?php if ($currentUser['role'] === 'admin'): ?>
                 <a href="users.php" class="btn btn--ghost">Users</a>
+                <a href="update.php" class="btn <?= $updatePrompt !== null ? 'btn--danger' : 'btn--ghost' ?>">
+                    <?= $updatePrompt !== null ? htmlspecialchars($updatePrompt, ENT_QUOTES, 'UTF-8') : 'Updates' ?>
+                </a>
             <?php endif; ?>
             <span class="badge"><?= htmlspecialchars($currentUser['name'], ENT_QUOTES, 'UTF-8') ?> (<?= htmlspecialchars($currentUser['role'], ENT_QUOTES, 'UTF-8') ?>)</span>
             <form method="post" action="logout.php">
