@@ -6,6 +6,7 @@ declare(strict_types=1);
  * Usage: php tests/run.php
  */
 
+use App\ApprovalRepository;
 use App\Database;
 use App\MediaRepository;
 use App\PostRepository;
@@ -223,6 +224,46 @@ try {
             @unlink($tmp1);
             @unlink($tmp2);
         }
+    });
+
+    test('ApprovalRepository blocks publishing until approved, logs events, and queues on approval', function () use ($pdo, $postRepo, $scheduler, $testWorkspaceId, $testChannelId): void {
+        $approvalRepo = new ApprovalRepository($pdo);
+        $pastUtc = gmdate('Y-m-d H:i:s', time() - 60);
+
+        $postId = $postRepo->create([
+            'workspace_id' => $testWorkspaceId,
+            'title' => 'Approval Test',
+            'base_caption' => 'Needs client sign-off',
+            'hashtags' => '',
+            'first_comment' => '',
+            'format_type' => 'feed',
+            'channel_ids' => [$testChannelId],
+            'scheduled_at' => $pastUtc,
+            'status' => 'scheduled',
+        ]);
+
+        $token = $approvalRepo->submitForApproval($postId);
+        assertTrue(strlen($token) >= 32, 'Approval token should be generated');
+
+        // Scheduler must NOT publish while pending_approval
+        $whilePending = $scheduler->runOnce(10);
+        assertSame(0, $whilePending['claimed'], 'Pending post must not be claimed');
+
+        // Rejecting returns post to draft and logs event
+        $approvalRepo->recordDecision($postId, 'Client A', 'rejected', 'Please tweak headline');
+        $afterReject = $approvalRepo->findPostByToken($token);
+        assertSame('draft', $afterReject['status']);
+        assertSame('rejected', $afterReject['events'][0]['decision']);
+        assertSame(0, $scheduler->runOnce(10)['claimed'], 'Rejected post must not be claimed');
+
+        // Approving re-queues scheduled post so scheduler publishes it
+        $approvalRepo->recordDecision($postId, 'Client A', 'approved', 'Looks great');
+        $afterApprove = $approvalRepo->findPostByToken($token);
+        assertSame('scheduled', $afterApprove['status']);
+        assertSame('approved', $afterApprove['events'][0]['decision']);
+
+        $afterRun = $scheduler->runOnce(10);
+        assertSame(1, $afterRun['published'], 'Approved due post should now publish');
     });
 } finally {
     // Cleanup test workspace & test user

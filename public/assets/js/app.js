@@ -57,6 +57,10 @@ const els = {
     rescheduleForm: document.getElementById('reschedule-form'),
     reschedulePostId: document.getElementById('reschedule-post-id'),
     rescheduleDt: document.getElementById('reschedule-dt'),
+    approvalLinkBox: document.getElementById('approval-link-box'),
+    approvalLinkInput: document.getElementById('approval-link-input'),
+    approvePostBtn: document.getElementById('approve-post-btn'),
+    rejectPostBtn: document.getElementById('reject-post-btn'),
 };
 
 function getWeekDates(offsetWeeks = 0) {
@@ -83,7 +87,7 @@ function getMonthDates(offsetMonths = 0) {
 
 function createPostCard(post) {
     const card = document.createElement('article');
-    card.className = 'post-card';
+    card.className = post.status === 'pending_approval' ? 'post-card post-card--pending' : 'post-card';
     card.draggable = true;
     card.dataset.postId = String(post.id);
 
@@ -139,6 +143,11 @@ function openRescheduleModal(post) {
     els.rescheduleDt.value = post.scheduled_at
         ? utcSqlToLocalInput(post.scheduled_at, state.timeZone)
         : '';
+    els.approvalLinkBox.hidden = true;
+    els.approvalLinkInput.value = '';
+    const isPending = post.status === 'pending_approval';
+    if (els.approvePostBtn) els.approvePostBtn.hidden = !isPending;
+    if (els.rejectPostBtn) els.rejectPostBtn.hidden = !isPending;
     els.rescheduleDialog.showModal();
 }
 
@@ -463,6 +472,30 @@ function bindEvents() {
         const postId = Number(els.reschedulePostId.value);
         if (!window.confirm('Delete this post permanently?')) return;
         await api.deletePost(postId);
+        els.rescheduleDialog.close();
+        await loadWorkspace(state.activeWorkspaceId);
+    });
+
+    document.getElementById('submit-approval-btn').addEventListener('click', async () => {
+        const postId = Number(els.reschedulePostId.value);
+        const res = await api.submitApproval(postId);
+        const fullUrl = new URL(res.review_url, window.location.href).href;
+        els.approvalLinkInput.value = fullUrl;
+        els.approvalLinkBox.hidden = false;
+        await loadWorkspace(state.activeWorkspaceId);
+    });
+
+    els.approvePostBtn?.addEventListener('click', async () => {
+        const postId = Number(els.reschedulePostId.value);
+        await api.approvePost(postId);
+        els.rescheduleDialog.close();
+        await loadWorkspace(state.activeWorkspaceId);
+    });
+
+    els.rejectPostBtn?.addEventListener('click', async () => {
+        const postId = Number(els.reschedulePostId.value);
+        const comment = window.prompt('Revision notes (optional):') || '';
+        await api.rejectPost(postId, comment);
         els.rescheduleDialog.close();
         await loadWorkspace(state.activeWorkspaceId);
     });

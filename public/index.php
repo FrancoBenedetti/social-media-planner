@@ -187,9 +187,18 @@ $csrf = Auth::csrfToken();
                     <span>New Date &amp; Time</span>
                     <input type="datetime-local" name="scheduled_local" id="reschedule-dt" autofocus>
                 </label>
+                <div id="approval-link-box" class="field" hidden>
+                    <span>Client Review Link (no login required)</span>
+                    <input type="text" id="approval-link-input" readonly>
+                </div>
                 <div class="dialog-actions">
                     <button type="button" id="reschedule-delete-btn" class="btn btn--danger">Delete</button>
                     <button type="button" id="reschedule-draft-btn" class="btn btn--ghost">Move to Drafts</button>
+                    <button type="button" id="submit-approval-btn" class="btn btn--ghost">Request Approval</button>
+                    <?php if (in_array($currentUser['role'], ['admin', 'editor'], true)): ?>
+                        <button type="button" id="reject-post-btn" class="btn btn--danger" hidden>Reject</button>
+                        <button type="button" id="approve-post-btn" class="btn btn--primary" hidden>Approve</button>
+                    <?php endif; ?>
                     <button type="submit" class="btn btn--primary">Save Time</button>
                 </div>
             </form>

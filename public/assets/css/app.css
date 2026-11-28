@@ -463,7 +463,35 @@ dialog::backdrop {
     .workspace-layout { grid-template-columns: 1fr; }
     .calendar-grid { grid-template-columns: 1fr; }
     .composer-grid { grid-template-columns: 1fr; }
-    .users-layout { grid-template-columns: 1fr; }
+    .review-card {
+    max-width: 640px;
+}
+
+.alert-success {
+    margin: 0;
+    padding: 0.6rem 0.75rem;
+    border-radius: 6px;
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    color: #15803d;
+    font-size: 0.85rem;
+}
+
+.approval-history {
+    margin: 0;
+    padding-left: 1.1rem;
+    font-size: 0.82rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.post-card--pending {
+    border-left-color: #d97706;
+    background: #fffbeb;
+}
+
+.users-layout { grid-template-columns: 1fr; }
 }
 
 .auth-page {
@@ -496,6 +524,34 @@ dialog::backdrop {
     border: 1px solid #fecaca;
     color: #b91c1c;
     font-size: 0.85rem;
+}
+
+.review-card {
+    max-width: 640px;
+}
+
+.alert-success {
+    margin: 0;
+    padding: 0.6rem 0.75rem;
+    border-radius: 6px;
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    color: #15803d;
+    font-size: 0.85rem;
+}
+
+.approval-history {
+    margin: 0;
+    padding-left: 1.1rem;
+    font-size: 0.82rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.post-card--pending {
+    border-left-color: #d97706;
+    background: #fffbeb;
 }
 
 .users-layout {

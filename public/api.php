@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+use App\ApprovalRepository;
 use App\Auth;
 use App\Database;
 use App\MediaRepository;
@@ -110,7 +111,13 @@ try {
                     exit;
                 }
                 $payload['author_id'] = (int) $currentUser['id'];
+                if ($currentUser['role'] === 'creator' && ($payload['status'] ?? '') === 'scheduled') {
+                    $payload['status'] = 'pending_approval';
+                }
                 $postId = $postRepo->create($payload);
+                if (($payload['status'] ?? '') === 'pending_approval') {
+                    (new ApprovalRepository($pdo))->submitForApproval($postId);
+                }
                 echo json_encode(['ok' => true, 'id' => $postId]);
                 exit;
             }
@@ -119,7 +126,13 @@ try {
                 $postId = (int) ($payload['id'] ?? 0);
                 $scheduledAt = $payload['scheduled_at'] ?? null;
                 $status = (string) ($payload['status'] ?? ($scheduledAt ? 'scheduled' : 'unscheduled'));
+                if ($currentUser['role'] === 'creator' && $status === 'scheduled') {
+                    $status = 'pending_approval';
+                }
                 $postRepo->reschedule($postId, $scheduledAt ?: null, $status);
+                if ($status === 'pending_approval') {
+                    (new ApprovalRepository($pdo))->submitForApproval($postId);
+                }
                 echo json_encode(['ok' => true]);
                 exit;
             }
@@ -127,6 +140,31 @@ try {
             if ($action === 'posts.delete') {
                 $postId = (int) ($payload['id'] ?? 0);
                 $postRepo->delete($postId);
+                echo json_encode(['ok' => true]);
+                exit;
+            }
+
+            if ($action === 'posts.submit_approval') {
+                $postId = (int) ($payload['id'] ?? 0);
+                $token = (new ApprovalRepository($pdo))->submitForApproval($postId);
+                echo json_encode([
+                    'ok' => true,
+                    'approval_token' => $token,
+                    'review_url' => 'review.php?token=' . $token,
+                ]);
+                exit;
+            }
+
+            if ($action === 'posts.approve' || $action === 'posts.reject') {
+                if (!in_array($currentUser['role'], ['admin', 'editor'], true)) {
+                    http_response_code(403);
+                    echo json_encode(['error' => 'Only editors or admins can approve or reject posts.']);
+                    exit;
+                }
+                $postId = (int) ($payload['id'] ?? 0);
+                $decision = $action === 'posts.approve' ? 'approved' : 'rejected';
+                $comment = isset($payload['comment']) ? (string) $payload['comment'] : null;
+                (new ApprovalRepository($pdo))->recordDecision($postId, (string) $currentUser['name'], $decision, $comment);
                 echo json_encode(['ok' => true]);
                 exit;
             }

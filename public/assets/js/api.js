@@ -63,4 +63,10 @@ export const api = {
     },
     deleteMedia: (id, workspaceId) =>
         request('media.delete', { method: 'POST', body: JSON.stringify({ id, workspace_id: workspaceId }) }),
+    submitApproval: (id) =>
+        request('posts.submit_approval', { method: 'POST', body: JSON.stringify({ id }) }),
+    approvePost: (id, comment = '') =>
+        request('posts.approve', { method: 'POST', body: JSON.stringify({ id, comment }) }),
+    rejectPost: (id, comment = '') =>
+        request('posts.reject', { method: 'POST', body: JSON.stringify({ id, comment }) }),
 };
