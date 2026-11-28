@@ -1,0 +1,17 @@
+-- MariaDB 10.11+ Users & Authentication Schema
+
+CREATE TABLE IF NOT EXISTS users (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(120) NOT NULL,
+    email VARCHAR(190) NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    role ENUM('admin','editor','creator','viewer') NOT NULL DEFAULT 'creator',
+    is_active TINYINT(1) NOT NULL DEFAULT 1,
+    last_login_at DATETIME DEFAULT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE INDEX idx_users_email (email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE posts
+    ADD COLUMN IF NOT EXISTS author_id BIGINT UNSIGNED DEFAULT NULL AFTER workspace_id;

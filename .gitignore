@@ -1,0 +1,14 @@
+# Environment & secrets
+.env
+.env.local
+
+# Uploaded user media
+public/uploads/*
+!public/uploads/.gitkeep
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log

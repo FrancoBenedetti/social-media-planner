@@ -1,0 +1,147 @@
+<?php
+declare(strict_types=1);
+
+use App\Auth;
+use App\Database;
+use App\PostRepository;
+use App\UserRepository;
+use App\WorkspaceRepository;
+
+$config = require dirname(__DIR__) . '/src/bootstrap.php';
+header('Content-Type: application/json; charset=utf-8');
+
+try {
+    $pdo = Database::connect($config['db']);
+    $currentUser = Auth::requireAuthApi($pdo);
+
+    $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+    $action = $_GET['action'] ?? '';
+
+    if ($method === 'POST') {
+        $csrfHeader = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? null;
+        if (!Auth::verifyCsrf(is_string($csrfHeader) ? $csrfHeader : null)) {
+            http_response_code(403);
+            echo json_encode(['error' => 'Invalid CSRF token.']);
+            exit;
+        }
+    }
+
+    $workspaceRepo = new WorkspaceRepository($pdo);
+    $postRepo = new PostRepository($pdo);
+    $userRepo = new UserRepository($pdo);
+
+    if ($method === 'GET' && $action === 'bootstrap') {
+        $workspaces = $workspaceRepo->listWorkspaces();
+        $workspaceId = isset($_GET['workspace_id'])
+            ? (int) $_GET['workspace_id']
+            : (int) ($workspaces[0]['id'] ?? 1);
+
+        echo json_encode([
+            'current_user' => $currentUser,
+            'workspaces' => $workspaces,
+            'active_workspace_id' => $workspaceId,
+            'channels' => $workspaceRepo->listChannels($workspaceId),
+            'posts' => $postRepo->listByWorkspace($workspaceId),
+        ], JSON_THROW_ON_ERROR);
+        exit;
+    }
+
+    if ($method === 'GET' && $action === 'users.list') {
+        if ($currentUser['role'] !== 'admin') {
+            http_response_code(403);
+            echo json_encode(['error' => 'Admin access required.']);
+            exit;
+        }
+        echo json_encode(['users' => $userRepo->listAll()], JSON_THROW_ON_ERROR);
+        exit;
+    }
+
+    if ($method === 'POST') {
+        $raw = file_get_contents('php://input');
+        $payload = json_decode($raw ?: '{}', true, 512, JSON_THROW_ON_ERROR);
+
+        if (str_starts_with($action, 'posts.')) {
+            if ($currentUser['role'] === 'viewer') {
+                http_response_code(403);
+                echo json_encode(['error' => 'Viewers have read-only access.']);
+                exit;
+            }
+
+            if ($action === 'posts.create') {
+                $caption = trim((string) ($payload['base_caption'] ?? ''));
+                if ($caption === '') {
+                    http_response_code(422);
+                    echo json_encode(['error' => 'Caption is required.']);
+                    exit;
+                }
+                $payload['author_id'] = (int) $currentUser['id'];
+                $postId = $postRepo->create($payload);
+                echo json_encode(['ok' => true, 'id' => $postId]);
+                exit;
+            }
+
+            if ($action === 'posts.reschedule') {
+                $postId = (int) ($payload['id'] ?? 0);
+                $scheduledAt = $payload['scheduled_at'] ?? null;
+                $status = (string) ($payload['status'] ?? ($scheduledAt ? 'scheduled' : 'unscheduled'));
+                $postRepo->reschedule($postId, $scheduledAt ?: null, $status);
+                echo json_encode(['ok' => true]);
+                exit;
+            }
+
+            if ($action === 'posts.delete') {
+                $postId = (int) ($payload['id'] ?? 0);
+                $postRepo->delete($postId);
+                echo json_encode(['ok' => true]);
+                exit;
+            }
+        }
+
+        if (str_starts_with($action, 'users.')) {
+            if ($currentUser['role'] !== 'admin') {
+                http_response_code(403);
+                echo json_encode(['error' => 'Admin access required.']);
+                exit;
+            }
+
+            if ($action === 'users.create') {
+                $newId = $userRepo->create(
+                    (string) ($payload['name'] ?? ''),
+                    (string) ($payload['email'] ?? ''),
+                    (string) ($payload['password'] ?? ''),
+                    (string) ($payload['role'] ?? 'creator')
+                );
+                echo json_encode(['ok' => true, 'id' => $newId]);
+                exit;
+            }
+
+            if ($action === 'users.update') {
+                $targetId = (int) ($payload['id'] ?? 0);
+                if ($targetId === (int) $currentUser['id']) {
+                    if (isset($payload['is_active']) && !$payload['is_active']) {
+                        http_response_code(422);
+                        echo json_encode(['error' => 'You cannot deactivate your own account.']);
+                        exit;
+                    }
+                    if (isset($payload['role']) && $payload['role'] !== 'admin') {
+                        http_response_code(422);
+                        echo json_encode(['error' => 'You cannot demote your own admin role.']);
+                        exit;
+                    }
+                }
+                $userRepo->update($targetId, $payload);
+                echo json_encode(['ok' => true]);
+                exit;
+            }
+        }
+    }
+
+    http_response_code(404);
+    echo json_encode(['error' => 'Unknown action']);
+} catch (InvalidArgumentException $e) {
+    http_response_code(422);
+    echo json_encode(['error' => $e->getMessage()]);
+} catch (Throwable $e) {
+    http_response_code(500);
+    echo json_encode(['error' => $e->getMessage()]);
+}
