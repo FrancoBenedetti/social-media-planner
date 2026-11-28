@@ -13,6 +13,10 @@ const PLATFORM_LIMITS = {
     linkedin: { limit: 3000, handle: 'Brand Page · LinkedIn', placeholder: 'Media Placeholder (1.91:1)' },
     x: { limit: 280, handle: '@brand_x', placeholder: 'Media Placeholder (16:9)' },
     tiktok: { limit: 2200, handle: '@brand_tiktok', placeholder: 'Vertical Video / Cover (9:16)' },
+    bluesky: { limit: 300, handle: '@brand.bsky.social', placeholder: 'Media Placeholder (16:9)' },
+    mastodon: { limit: 500, handle: '@brand@mastodon.social', placeholder: 'Media Placeholder' },
+    discord: { limit: 2000, handle: '#announcements · Discord', placeholder: 'Embed Image' },
+    telegram: { limit: 4096, handle: '@channel · Telegram', placeholder: 'Photo / Message' },
 };
 
 const state = {
@@ -21,6 +25,7 @@ const state = {
     timeZone: 'Africa/Johannesburg',
     channels: [],
     posts: [],
+    signatures: [],
     calendarMode: 'week',
     weekOffset: 0,
     monthOffset: 0,
@@ -112,6 +117,16 @@ function createPostCard(post) {
     caption.textContent = post.base_caption;
 
     card.append(meta);
+    if (post.label_name) {
+        const labelPill = document.createElement('span');
+        labelPill.className = 'post-card__label';
+        labelPill.textContent = post.label_name;
+        if (post.label_color) {
+            labelPill.style.backgroundColor = post.label_color;
+            card.style.borderLeft = `4px solid ${post.label_color}`;
+        }
+        card.append(labelPill);
+    }
     if (post.media && post.media.length > 0) {
         const thumb = document.createElement('img');
         thumb.className = 'post-card__thumb';
@@ -271,7 +286,17 @@ function renderIgGrid() {
         const tile = document.createElement('div');
         tile.className = 'ig-tile';
 
-        if (post.media && post.media.length > 0) {
+        if (post.label_name) {
+        const labelPill = document.createElement('span');
+        labelPill.className = 'post-card__label';
+        labelPill.textContent = post.label_name;
+        if (post.label_color) {
+            labelPill.style.backgroundColor = post.label_color;
+            card.style.borderLeft = `4px solid ${post.label_color}`;
+        }
+        card.append(labelPill);
+    }
+    if (post.media && post.media.length > 0) {
             const img = document.createElement('img');
             img.className = 'ig-tile__img';
             img.src = post.media[0].file_path;
@@ -437,6 +462,8 @@ async function loadWorkspace(workspaceId) {
     state.activeWorkspaceId = data.active_workspace_id;
     state.channels = data.channels;
     state.posts = data.posts;
+    state.signatures = data.signatures || [];
+    renderSignaturesSelect();
 
     const activeWs = state.workspaces.find((w) => Number(w.id) === Number(state.activeWorkspaceId));
     state.timeZone = activeWs?.timezone || 'Africa/Johannesburg';
@@ -455,6 +482,18 @@ async function loadWorkspace(workspaceId) {
     renderAll();
     if (state.activeView === 'analytics') {
         await loadAnalytics(state.activeWorkspaceId);
+    }
+}
+
+function renderSignaturesSelect() {
+    const select = document.getElementById('signature-select');
+    if (!select) return;
+    select.innerHTML = '<option value="">Insert Signature...</option>';
+    for (const sig of state.signatures) {
+        const opt = document.createElement('option');
+        opt.value = sig.content;
+        opt.textContent = sig.name;
+        select.append(opt);
     }
 }
 
@@ -655,6 +694,63 @@ function bindEvents() {
         }
     });
 
+    document.getElementById('quick-idea-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const input = document.getElementById('quick-idea-input');
+        const text = input?.value.trim() || '';
+        if (!text || !state.activeWorkspaceId) return;
+        await api.createPost({
+            workspace_id: state.activeWorkspaceId,
+            title: text.slice(0, 60),
+            base_caption: text,
+            hashtags: '',
+            status: 'unscheduled',
+        });
+        input.value = '';
+        await loadWorkspace(state.activeWorkspaceId);
+    });
+
+    document.getElementById('signature-select')?.addEventListener('change', (e) => {
+        const content = e.target.value;
+        if (!content) return;
+        const captionEl = els.form.querySelector('textarea[name="base_caption"]');
+        if (captionEl) {
+            captionEl.value = captionEl.value.trim() ? `${captionEl.value.trim()}\n\n${content}` : content;
+            updatePlatformPreview();
+        }
+        e.target.value = '';
+    });
+
+    document.getElementById('save-signature-btn')?.addEventListener('click', async () => {
+        const caption = els.form.querySelector('textarea[name="base_caption"]')?.value.trim() || '';
+        if (!caption) {
+            alert('Write a caption or hashtag block first to save as a signature.');
+            return;
+        }
+        const name = window.prompt('Signature name (e.g. Default CTA):');
+        if (!name) return;
+        await api.createSignature(state.activeWorkspaceId, name, caption);
+        await loadWorkspace(state.activeWorkspaceId);
+    });
+
+    document.getElementById('queue-next-slot-btn')?.addEventListener('click', async () => {
+        const checked = els.form.querySelector('input[name="channel_ids"]:checked');
+        const channelId = checked ? Number(checked.value) : Number(state.channels[0]?.id || 0);
+        if (!channelId) {
+            alert('Select or connect a channel first.');
+            return;
+        }
+        try {
+            const res = await api.queueNextSlot(state.activeWorkspaceId, channelId);
+            const dtInput = els.form.querySelector('input[name="scheduled_local"]');
+            if (dtInput && res.scheduled_at_utc) {
+                dtInput.value = utcSqlToLocalInput(res.scheduled_at_utc, state.timeZone);
+            }
+        } catch (err) {
+            alert(err.message);
+        }
+    });
+
     async function submitPost(forceDraft = false) {
         const fd = new FormData(els.form);
         const channelIds = fd.getAll('channel_ids').map(Number);
@@ -666,6 +762,8 @@ function bindEvents() {
             title: fd.get('title'),
             base_caption: fd.get('base_caption'),
             hashtags: fd.get('hashtags'),
+            label_name: fd.get('label_name'),
+            label_color: fd.get('label_name') ? fd.get('label_color') : null,
             tagged_accounts: fd.get('tagged_accounts'),
             first_comment: fd.get('first_comment'),
             format_type: fd.get('format_type'),

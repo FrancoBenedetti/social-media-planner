@@ -1,9 +1,12 @@
 <?php
 declare(strict_types=1);
 
+use App\ApiTokenRepository;
 use App\Auth;
 use App\ChannelRepository;
 use App\Database;
+use App\QueueSlotService;
+use App\WebhookDispatcher;
 use App\WorkspaceRepository;
 
 $config = require dirname(__DIR__) . '/src/bootstrap.php';
@@ -18,6 +21,9 @@ if ($currentUser['role'] === 'viewer') {
 
 $workspaceRepo = new WorkspaceRepository($pdo);
 $channelRepo = new ChannelRepository($pdo, $config['app']['key']);
+$slotService = new QueueSlotService($pdo);
+$tokenRepo = new ApiTokenRepository($pdo);
+$webhookDispatcher = new WebhookDispatcher($pdo);
 $workspaces = $workspaceRepo->listWorkspaces();
 $workspaceId = isset($_GET['workspace_id'])
     ? (int) $_GET['workspace_id']
@@ -25,6 +31,7 @@ $workspaceId = isset($_GET['workspace_id'])
 
 $message = '';
 $error = '';
+$newTokenPlaintext = null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $csrfProvided = $_POST['csrf_token'] ?? '';
@@ -46,6 +53,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } elseif ($action === 'disconnect') {
                 $channelRepo->disconnect((int) ($_POST['channel_id'] ?? 0), $workspaceId);
                 $message = 'Channel disconnected and token cleared.';
+            } elseif ($action === 'add_slot') {
+                $chId = (int) ($_POST['channel_id'] ?? 0);
+                $existing = $slotService->listSlots($chId);
+                $existing[] = [
+                    'day_of_week' => (int) ($_POST['day_of_week'] ?? 1),
+                    'time_local' => (string) ($_POST['time_local'] ?? '09:00'),
+                ];
+                $slotService->saveSlots($chId, $existing);
+                $message = 'Queue slot added.';
+            } elseif ($action === 'create_token') {
+                $created = $tokenRepo->create($workspaceId, (int) $currentUser['id'], (string) ($_POST['token_name'] ?? ''));
+                $newTokenPlaintext = $created['token'];
+                $message = 'API token created. Copy it now—it will not be shown again.';
+            } elseif ($action === 'revoke_token') {
+                $tokenRepo->revoke((int) ($_POST['token_id'] ?? 0), $workspaceId);
+                $message = 'API token revoked.';
+            } elseif ($action === 'create_webhook') {
+                $webhookDispatcher->create(
+                    $workspaceId,
+                    (string) ($_POST['webhook_url'] ?? ''),
+                    (string) ($_POST['webhook_events'] ?? 'post.published,post.failed,post.approved,post.rejected'),
+                    $_POST['webhook_secret'] ?? null
+                );
+                $message = 'Webhook added.';
+            } elseif ($action === 'delete_webhook') {
+                $webhookDispatcher->delete((int) ($_POST['webhook_id'] ?? 0), $workspaceId);
+                $message = 'Webhook removed.';
             }
         } catch (Throwable $e) {
             $error = $e->getMessage();
@@ -54,6 +88,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $channels = $workspaceRepo->listChannels($workspaceId);
+$tokens = $tokenRepo->listByWorkspace($workspaceId);
+$webhooks = $webhookDispatcher->listByWorkspace($workspaceId);
+$dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 $csrf = Auth::csrfToken();
 ?><!DOCTYPE html>
 <html lang="en">
@@ -157,6 +194,119 @@ $csrf = Auth::csrfToken();
                                     <?php else: ?>
                                         <span class="sidebar__hint">Disconnected</span>
                                     <?php endif; ?>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="panel">
+            <h2>Channel Queue Slots</h2>
+            <p class="sidebar__hint">Define recurring weekly slots so "Add to Next Queue Slot" schedules posts automatically.</p>
+            <form method="post" action="channels.php?workspace_id=<?= $workspaceId ?>" class="field-row" style="margin-bottom:0.75rem;">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
+                <input type="hidden" name="action" value="add_slot">
+                <select name="channel_id" required>
+                    <?php foreach ($channels as $ch): ?>
+                        <option value="<?= (int) $ch['id'] ?>"><?= htmlspecialchars($ch['account_name'] . ' (' . $ch['platform'] . ')', ENT_QUOTES, 'UTF-8') ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <select name="day_of_week">
+                    <?php foreach ($dayNames as $idx => $dName): ?>
+                        <option value="<?= $idx ?>"><?= $dName ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <input type="time" name="time_local" value="09:00" required>
+                <button type="submit" class="btn btn--primary">Add Slot</button>
+            </form>
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead><tr><th>Channel</th><th>Configured Slots</th></tr></thead>
+                    <tbody>
+                        <?php foreach ($channels as $ch): $chSlots = $slotService->listSlots((int) $ch['id']); ?>
+                            <tr>
+                                <td><?= htmlspecialchars($ch['account_name'], ENT_QUOTES, 'UTF-8') ?></td>
+                                <td>
+                                    <?php if ($chSlots === []): ?>
+                                        <span class="sidebar__hint">None</span>
+                                    <?php else: ?>
+                                        <?= implode(', ', array_map(
+                                            static fn(array $s): string => htmlspecialchars($dayNames[(int) $s['day_of_week']] . ' ' . $s['time_local'], ENT_QUOTES, 'UTF-8'),
+                                            $chSlots
+                                        )) ?>
+                                    <?php endif; ?>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="panel">
+            <h2>Bearer API Tokens (Automation &amp; AI Agents)</h2>
+            <?php if ($newTokenPlaintext !== null): ?>
+                <p class="alert-success" role="status">New Token: <code><?= htmlspecialchars($newTokenPlaintext, ENT_QUOTES, 'UTF-8') ?></code></p>
+            <?php endif; ?>
+            <form method="post" action="channels.php?workspace_id=<?= $workspaceId ?>" class="field-row" style="margin-bottom:0.75rem;">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
+                <input type="hidden" name="action" value="create_token">
+                <input type="text" name="token_name" required placeholder="e.g. Claude / n8n Agent">
+                <button type="submit" class="btn btn--primary">Generate Token</button>
+            </form>
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead><tr><th>Name</th><th>Owner</th><th>Last Used</th><th>Action</th></tr></thead>
+                    <tbody>
+                        <?php foreach ($tokens as $tok): ?>
+                            <tr>
+                                <td><?= htmlspecialchars($tok['name'], ENT_QUOTES, 'UTF-8') ?></td>
+                                <td><?= htmlspecialchars($tok['user_name'], ENT_QUOTES, 'UTF-8') ?></td>
+                                <td><?= htmlspecialchars((string) ($tok['last_used_at'] ?? 'Never'), ENT_QUOTES, 'UTF-8') ?></td>
+                                <td>
+                                    <form method="post" action="channels.php?workspace_id=<?= $workspaceId ?>">
+                                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
+                                        <input type="hidden" name="action" value="revoke_token">
+                                        <input type="hidden" name="token_id" value="<?= (int) $tok['id'] ?>">
+                                        <button type="submit" class="btn btn--ghost">Revoke</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="panel">
+            <h2>Outgoing Webhooks</h2>
+            <form method="post" action="channels.php?workspace_id=<?= $workspaceId ?>" class="composer-fields" style="margin-bottom:0.75rem;">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
+                <input type="hidden" name="action" value="create_webhook">
+                <div class="field-row">
+                    <input type="url" name="webhook_url" required placeholder="https://example.com/webhook">
+                    <input type="text" name="webhook_events" value="post.published,post.failed,post.approved,post.rejected">
+                    <input type="text" name="webhook_secret" placeholder="Optional HMAC secret">
+                    <button type="submit" class="btn btn--primary">Add Webhook</button>
+                </div>
+            </form>
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead><tr><th>URL</th><th>Events</th><th>Action</th></tr></thead>
+                    <tbody>
+                        <?php foreach ($webhooks as $wh): ?>
+                            <tr>
+                                <td><?= htmlspecialchars($wh['url'], ENT_QUOTES, 'UTF-8') ?></td>
+                                <td><?= htmlspecialchars($wh['events'], ENT_QUOTES, 'UTF-8') ?></td>
+                                <td>
+                                    <form method="post" action="channels.php?workspace_id=<?= $workspaceId ?>">
+                                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
+                                        <input type="hidden" name="action" value="delete_webhook">
+                                        <input type="hidden" name="webhook_id" value="<?= (int) $wh['id'] ?>">
+                                        <button type="submit" class="btn btn--ghost">Delete</button>
+                                    </form>
                                 </td>
                             </tr>
                         <?php endforeach; ?>

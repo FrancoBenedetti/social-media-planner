@@ -108,7 +108,7 @@ final class ApprovalRepository
             throw new InvalidArgumentException('Invalid approval decision.');
         }
 
-        $stmt = $this->pdo->prepare('SELECT scheduled_at FROM posts WHERE id = :id LIMIT 1');
+        $stmt = $this->pdo->prepare('SELECT workspace_id, scheduled_at FROM posts WHERE id = :id LIMIT 1');
         $stmt->execute(['id' => $postId]);
         $row = $stmt->fetch();
         if (!$row) {
@@ -151,6 +151,16 @@ final class ApprovalRepository
             }
 
             $this->pdo->commit();
+
+            (new WebhookDispatcher($this->pdo))->dispatch(
+                (int) $row['workspace_id'],
+                $decision === 'approved' ? 'post.approved' : 'post.rejected',
+                [
+                    'post_id' => $postId,
+                    'reviewer_name' => $reviewerName,
+                    'comment' => $comment,
+                ]
+            );
         } catch (Throwable $e) {
             $this->pdo->rollBack();
             throw $e;

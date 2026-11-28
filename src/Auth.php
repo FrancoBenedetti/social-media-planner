@@ -129,14 +129,33 @@ final class Auth
         return $user;
     }
 
+    public static function authenticateBearer(PDO $pdo, ?string $authHeader = null): ?array
+    {
+        $header = $authHeader ?? ($_SERVER['HTTP_AUTHORIZATION'] ?? ($_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? ''));
+        if (!is_string($header) || !preg_match('/^\s*Bearer\s+(.+)\s*$/i', $header, $m)) {
+            return null;
+        }
+        $user = (new ApiTokenRepository($pdo))->findByToken($m[1]);
+        if ($user !== null) {
+            $user['auth_mode'] = 'bearer';
+        }
+        return $user;
+    }
+
     public static function requireAuthApi(PDO $pdo): array
     {
+        $bearer = self::authenticateBearer($pdo);
+        if ($bearer !== null) {
+            return $bearer;
+        }
+
         $user = self::user($pdo);
         if ($user === null) {
             http_response_code(401);
             echo json_encode(['error' => 'Authentication required.']);
             exit;
         }
+        $user['auth_mode'] = 'session';
         return $user;
     }
 }

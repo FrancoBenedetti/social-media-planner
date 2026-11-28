@@ -87,6 +87,10 @@ export const api = {
         request('posts.approve', { method: 'POST', body: JSON.stringify({ id, comment }) }),
     rejectPost: (id, comment = '') =>
         request('posts.reject', { method: 'POST', body: JSON.stringify({ id, comment }) }),
+    createSignature: (workspaceId, name, content) =>
+        request('signatures.create', { method: 'POST', body: JSON.stringify({ workspace_id: workspaceId, name, content }) }),
+    queueNextSlot: (workspaceId, channelId) =>
+        request('posts.queue_next', { method: 'POST', body: JSON.stringify({ workspace_id: workspaceId, channel_id: channelId }) }),
     getAnalytics: async (workspaceId, days = 30, platform = 'all') => {
         const params = new URLSearchParams({
             action: 'analytics.summary',

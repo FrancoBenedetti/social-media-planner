@@ -7,7 +7,9 @@ declare(strict_types=1);
  */
 
 use App\AiAssistant;
+use App\ApiTokenRepository;
 use App\ApprovalRepository;
+use App\Auth;
 use App\ChannelRepository;
 use App\Crypto;
 use App\Database;
@@ -16,13 +18,20 @@ use App\MetricsRepository;
 use App\MetricsSyncService;
 use App\Migrator;
 use App\PostRepository;
+use App\Publishers\BlueskyPublisher;
+use App\Publishers\DiscordWebhookPublisher;
 use App\Publishers\HttpClient;
 use App\Publishers\LinkedInPublisher;
+use App\Publishers\MastodonPublisher;
 use App\Publishers\MetaGraphPublisher;
 use App\Publishers\PublishException;
+use App\Publishers\TelegramPublisher;
+use App\QueueSlotService;
 use App\ReleaseChecker;
 use App\SchedulerService;
+use App\SignatureRepository;
 use App\UserRepository;
+use App\WebhookDispatcher;
 
 $config = require dirname(__DIR__) . '/src/bootstrap.php';
 $pdo = Database::connect($config['db']);
@@ -604,6 +613,126 @@ try {
         } finally {
             $pdo->prepare('DELETE FROM workspaces WHERE id = :id')->execute(['id' => $syncWsId]);
         }
+    });
+
+    test('SignatureRepository and PostRepository labels persist per workspace', function () use ($pdo, $testWorkspaceId, $postRepo): void {
+        $sigRepo = new SignatureRepository($pdo);
+        $sigId = $sigRepo->create($testWorkspaceId, 'Default CTA', 'Follow us @acme #marketing');
+        assertTrue($sigId > 0);
+        $list = $sigRepo->listByWorkspace($testWorkspaceId);
+        assertTrue(count($list) >= 1);
+
+        $postId = $postRepo->create([
+            'workspace_id' => $testWorkspaceId,
+            'title' => 'Labeled Post',
+            'base_caption' => 'Hello labels',
+            'hashtags' => '#launch',
+            'label_name' => 'Launch',
+            'label_color' => '#10b981',
+            'status' => 'unscheduled',
+        ]);
+        $posts = $postRepo->listByWorkspace($testWorkspaceId);
+        $found = array_values(array_filter($posts, static fn(array $p): bool => (int) $p['id'] === $postId));
+        assertSame('Launch', $found[0]['label_name']);
+        assertSame('#10b981', $found[0]['label_color']);
+
+        $sigRepo->delete($sigId, $testWorkspaceId);
+    });
+
+    test('QueueSlotService finds next open slot and skips occupied slots', function () use ($pdo, $testWorkspaceId, $testChannelId, $postRepo): void {
+        $slots = new QueueSlotService($pdo);
+        $nowUtc = new DateTimeImmutable('2026-12-01 06:00:00', new DateTimeZone('UTC')); // Tuesday
+        $slots->saveSlots($testChannelId, [
+            ['day_of_week' => 2, 'time_local' => '09:00'], // Tuesday 09:00 UTC
+            ['day_of_week' => 4, 'time_local' => '09:00'], // Thursday 09:00 UTC
+        ]);
+
+        $first = $slots->findNextAvailableSlot($testChannelId, 'UTC', $nowUtc);
+        assertSame('2026-12-01 09:00:00', $first);
+
+        // Book the Tuesday slot
+        $postRepo->create([
+            'workspace_id' => $testWorkspaceId,
+            'title' => 'Booked Slot',
+            'base_caption' => 'Occupying Tuesday slot',
+            'hashtags' => '',
+            'scheduled_at' => $first,
+            'status' => 'scheduled',
+            'channel_ids' => [$testChannelId],
+        ]);
+
+        $second = $slots->findNextAvailableSlot($testChannelId, 'UTC', $nowUtc);
+        assertSame('2026-12-03 09:00:00', $second, 'Should skip booked Tuesday and pick Thursday');
+    });
+
+    test('ApiTokenRepository authenticates Bearer token and WebhookDispatcher signs payloads', function () use ($pdo, $testWorkspaceId, $userRepo): void {
+        $tokUserEmail = 'tok_' . bin2hex(random_bytes(4)) . '@example.com';
+        $tokUserId = $userRepo->create('Token Owner', $tokUserEmail, 'StrongPass123!', 'creator');
+        try {
+            $tokenRepo = new ApiTokenRepository($pdo);
+            $created = $tokenRepo->create($testWorkspaceId, $tokUserId, 'CI Agent');
+            assertTrue(str_starts_with($created['token'], 'smp_'));
+
+            $authUser = Auth::authenticateBearer($pdo, 'Bearer ' . $created['token']);
+            assertTrue($authUser !== null, 'Bearer auth should return active user');
+            assertSame('bearer', $authUser['auth_mode']);
+            assertSame($testWorkspaceId, $authUser['token_workspace_id']);
+
+            $dispatched = [];
+            $mockHttp = new HttpClient(static function (string $method, string $url, array $payload, array $headers) use (&$dispatched): array {
+                $dispatched[] = ['method' => $method, 'url' => $url, 'payload' => $payload, 'headers' => $headers];
+                return ['ok' => true];
+            });
+
+            $dispatcher = new WebhookDispatcher($pdo, $mockHttp);
+            $hookId = $dispatcher->create($testWorkspaceId, 'https://example.com/hook', 'post.published', 'sec_123');
+            $sent = $dispatcher->dispatch($testWorkspaceId, 'post.published', ['post_id' => 42]);
+            assertSame(1, $sent);
+            assertSame('https://example.com/hook', $dispatched[0]['url']);
+            assertTrue(str_starts_with($dispatched[0]['headers'][1] ?? '', 'X-Webhook-Signature: sha256='));
+
+            $dispatcher->delete($hookId, $testWorkspaceId);
+            $tokenRepo->revoke($created['id'], $testWorkspaceId);
+            assertSame(null, Auth::authenticateBearer($pdo, 'Bearer ' . $created['token']));
+        } finally {
+            $pdo->prepare('DELETE FROM users WHERE id = :id')->execute(['id' => $tokUserId]);
+        }
+    });
+
+    test('Low-friction publishers (Bluesky, Mastodon, Discord, Telegram) publish via mocked HttpClient', function (): void {
+        $calls = [];
+        $http = new HttpClient(static function (string $method, string $url, array $payload) use (&$calls): array {
+            $calls[] = [$method, $url, $payload];
+            if (str_contains($url, 'createSession')) {
+                return ['accessJwt' => 'jwt_1', 'did' => 'did:plc:abc'];
+            }
+            if (str_contains($url, 'createRecord')) {
+                return ['uri' => 'at://did:plc:abc/app.bsky.feed.post/1'];
+            }
+            if (str_contains($url, '/api/v1/statuses')) {
+                return ['id' => 'masto_99'];
+            }
+            if (str_contains($url, 'discord.com/api/webhooks')) {
+                return ['id' => 'disc_77'];
+            }
+            if (str_contains($url, 'api.telegram.org')) {
+                return ['ok' => true, 'result' => ['message_id' => 555]];
+            }
+            return [];
+        });
+
+        $bsky = new BlueskyPublisher($http);
+        assertSame('at://did:plc:abc/app.bsky.feed.post/1', $bsky->publish(['external_account_id' => 'acme.bsky.social', 'base_caption' => 'Hello Bsky'], [], 'app_pw'));
+
+        $masto = new MastodonPublisher($http);
+        assertSame('masto_99', $masto->publish(['external_account_id' => 'https://mastodon.social', 'base_caption' => 'Hello Masto'], [], 'masto_tok'));
+
+        $disc = new DiscordWebhookPublisher($http);
+        assertSame('disc_77', $disc->publish(['base_caption' => 'Hello Discord'], ['https://cdn.example.com/a.jpg'], 'https://discord.com/api/webhooks/1/abc'));
+
+        $tg = new TelegramPublisher($http);
+        assertSame('555', $tg->publish(['external_account_id' => '@mychan', 'base_caption' => 'Hello TG'], [], 'bot_123'));
+        assertSame(5, count($calls));
     });
 } finally {
     // Cleanup test workspace & test user

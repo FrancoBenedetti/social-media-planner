@@ -72,10 +72,13 @@ if ($currentUser['role'] === 'admin') {
     <main class="workspace-layout">
         <aside class="sidebar" aria-label="Drafts and Unscheduled Posts">
             <div class="sidebar__header">
-                <h2>Drafts &amp; Unscheduled</h2>
+                <h2>Drafts &amp; Ideas</h2>
                 <span id="drafts-count" class="badge">0</span>
             </div>
-            <p class="sidebar__hint">Drag a draft onto any calendar day to schedule it.</p>
+            <form id="quick-idea-form" class="quick-idea-form">
+                <input type="text" id="quick-idea-input" placeholder="+ Quick idea (Enter to save)" aria-label="Quick idea">
+            </form>
+            <p class="sidebar__hint">Drag a draft or idea onto any calendar day to schedule it.</p>
             <div id="drafts-tray" class="drafts-tray" data-drop-date=""></div>
         </aside>
 
@@ -140,7 +143,21 @@ if ($currentUser['role'] === 'admin') {
                         </label>
                         <label class="field">
                             <span>Schedule Date &amp; Time (blank = Draft)</span>
-                            <input type="datetime-local" name="scheduled_local">
+                            <div class="field-inline">
+                                <input type="datetime-local" name="scheduled_local">
+                                <button type="button" id="queue-next-slot-btn" class="btn btn--ghost" title="Pick next available channel queue slot">Next Slot</button>
+                            </div>
+                        </label>
+                    </div>
+
+                    <div class="field-row">
+                        <label class="field">
+                            <span>Calendar Label (optional)</span>
+                            <input type="text" name="label_name" placeholder="e.g. Launch, Educational, Promo">
+                        </label>
+                        <label class="field">
+                            <span>Label Color</span>
+                            <input type="color" name="label_color" value="#6366f1">
                         </label>
                     </div>
 
@@ -153,7 +170,13 @@ if ($currentUser['role'] === 'admin') {
                     <div class="field">
                         <div class="preview-header-row">
                             <span>Caption</span>
-                            <button type="button" id="ai-suggest-btn" class="btn btn--ghost">AI Suggest</button>
+                            <div class="field-inline">
+                                <select id="signature-select" aria-label="Insert signature">
+                                    <option value="">Insert Signature...</option>
+                                </select>
+                                <button type="button" id="save-signature-btn" class="btn btn--ghost" title="Save current caption/hashtags as reusable signature">+ Save</button>
+                                <button type="button" id="ai-suggest-btn" class="btn btn--ghost">AI Suggest</button>
+                            </div>
                         </div>
                         <textarea name="base_caption" rows="5" required placeholder="Write your post caption or topic for AI Suggest..."></textarea>
                     </div>

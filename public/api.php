@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 use App\AiAssistant;
+use App\ApiTokenRepository;
 use App\ApprovalRepository;
 use App\Auth;
 use App\Database;
@@ -9,7 +10,10 @@ use App\MediaRepository;
 use App\MetricsRepository;
 use App\MetricsSyncService;
 use App\PostRepository;
+use App\QueueSlotService;
+use App\SignatureRepository;
 use App\UserRepository;
+use App\WebhookDispatcher;
 use App\WorkspaceRepository;
 
 $config = require dirname(__DIR__) . '/src/bootstrap.php';
@@ -22,7 +26,7 @@ try {
     $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
     $action = $_GET['action'] ?? '';
 
-    if ($method === 'POST') {
+    if ($method === 'POST' && ($currentUser['auth_mode'] ?? 'session') !== 'bearer') {
         $csrfHeader = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? null;
         if (!Auth::verifyCsrf(is_string($csrfHeader) ? $csrfHeader : null)) {
             http_response_code(403);
@@ -30,6 +34,16 @@ try {
             exit;
         }
     }
+
+    $enforceTokenWorkspace = static function (int $requestedWsId) use ($currentUser): void {
+        if (($currentUser['auth_mode'] ?? '') === 'bearer' && isset($currentUser['token_workspace_id'])) {
+            if ($requestedWsId > 0 && $requestedWsId !== (int) $currentUser['token_workspace_id']) {
+                http_response_code(403);
+                echo json_encode(['error' => 'API token is scoped to another workspace.']);
+                exit;
+            }
+        }
+    };
 
     $workspaceRepo = new WorkspaceRepository($pdo);
     $postRepo = new PostRepository($pdo);
@@ -39,7 +53,8 @@ try {
         $workspaces = $workspaceRepo->listWorkspaces();
         $workspaceId = isset($_GET['workspace_id'])
             ? (int) $_GET['workspace_id']
-            : (int) ($workspaces[0]['id'] ?? 1);
+            : (int) ($currentUser['token_workspace_id'] ?? ($workspaces[0]['id'] ?? 1));
+        $enforceTokenWorkspace($workspaceId);
 
         echo json_encode([
             'current_user' => $currentUser,
@@ -47,7 +62,35 @@ try {
             'active_workspace_id' => $workspaceId,
             'channels' => $workspaceRepo->listChannels($workspaceId),
             'posts' => $postRepo->listByWorkspace($workspaceId),
+            'signatures' => (new SignatureRepository($pdo))->listByWorkspace($workspaceId),
         ], JSON_THROW_ON_ERROR);
+        exit;
+    }
+
+    if ($method === 'GET' && $action === 'signatures.list') {
+        $wsId = (int) ($_GET['workspace_id'] ?? ($currentUser['token_workspace_id'] ?? 1));
+        $enforceTokenWorkspace($wsId);
+        echo json_encode(['signatures' => (new SignatureRepository($pdo))->listByWorkspace($wsId)], JSON_THROW_ON_ERROR);
+        exit;
+    }
+
+    if ($method === 'GET' && $action === 'channels.slots') {
+        $channelId = (int) ($_GET['channel_id'] ?? 0);
+        echo json_encode(['slots' => (new QueueSlotService($pdo))->listSlots($channelId)], JSON_THROW_ON_ERROR);
+        exit;
+    }
+
+    if ($method === 'GET' && $action === 'tokens.list') {
+        $wsId = (int) ($_GET['workspace_id'] ?? 1);
+        $enforceTokenWorkspace($wsId);
+        echo json_encode(['tokens' => (new ApiTokenRepository($pdo))->listByWorkspace($wsId)], JSON_THROW_ON_ERROR);
+        exit;
+    }
+
+    if ($method === 'GET' && $action === 'webhooks.list') {
+        $wsId = (int) ($_GET['workspace_id'] ?? 1);
+        $enforceTokenWorkspace($wsId);
+        echo json_encode(['webhooks' => (new WebhookDispatcher($pdo))->listByWorkspace($wsId)], JSON_THROW_ON_ERROR);
         exit;
     }
 
@@ -167,7 +210,32 @@ try {
                 exit;
             }
 
+            if ($action === 'posts.queue_next') {
+                $channelId = (int) ($payload['channel_id'] ?? 0);
+                $workspaceId = (int) ($payload['workspace_id'] ?? ($currentUser['token_workspace_id'] ?? 1));
+                $enforceTokenWorkspace($workspaceId);
+                $ws = null;
+                foreach ($workspaceRepo->listWorkspaces() as $w) {
+                    if ((int) $w['id'] === $workspaceId) {
+                        $ws = $w;
+                        break;
+                    }
+                }
+                $tz = (string) ($ws['timezone'] ?? 'UTC');
+                $nextUtc = (new QueueSlotService($pdo))->findNextAvailableSlot($channelId, $tz);
+                if ($nextUtc === null) {
+                    http_response_code(422);
+                    echo json_encode(['error' => 'No active queue slots configured for this channel.']);
+                    exit;
+                }
+                echo json_encode(['ok' => true, 'scheduled_at_utc' => $nextUtc], JSON_THROW_ON_ERROR);
+                exit;
+            }
+
             if ($action === 'posts.create') {
+                $wsId = (int) ($payload['workspace_id'] ?? ($currentUser['token_workspace_id'] ?? 1));
+                $payload['workspace_id'] = $wsId;
+                $enforceTokenWorkspace($wsId);
                 $caption = trim((string) ($payload['base_caption'] ?? ''));
                 if ($caption === '') {
                     http_response_code(422);
@@ -255,6 +323,110 @@ try {
         }
 
         if (str_starts_with($action, 'users.')) {
+            if ($action === 'signatures.create') {
+                if ($currentUser['role'] === 'viewer') {
+                    http_response_code(403);
+                    echo json_encode(['error' => 'Viewers have read-only access.']);
+                    exit;
+                }
+                $wsId = (int) ($payload['workspace_id'] ?? 0);
+                $enforceTokenWorkspace($wsId);
+                $id = (new SignatureRepository($pdo))->create(
+                    $wsId,
+                    (string) ($payload['name'] ?? ''),
+                    (string) ($payload['content'] ?? '')
+                );
+                echo json_encode(['ok' => true, 'id' => $id]);
+                exit;
+            }
+
+            if ($action === 'signatures.delete') {
+                if ($currentUser['role'] === 'viewer') {
+                    http_response_code(403);
+                    echo json_encode(['error' => 'Viewers have read-only access.']);
+                    exit;
+                }
+                $wsId = (int) ($payload['workspace_id'] ?? 0);
+                $enforceTokenWorkspace($wsId);
+                (new SignatureRepository($pdo))->delete((int) ($payload['id'] ?? 0), $wsId);
+                echo json_encode(['ok' => true]);
+                exit;
+            }
+
+            if ($action === 'channels.slots_save') {
+                if ($currentUser['role'] === 'viewer') {
+                    http_response_code(403);
+                    echo json_encode(['error' => 'Viewers have read-only access.']);
+                    exit;
+                }
+                (new QueueSlotService($pdo))->saveSlots(
+                    (int) ($payload['channel_id'] ?? 0),
+                    is_array($payload['slots'] ?? null) ? $payload['slots'] : []
+                );
+                echo json_encode(['ok' => true]);
+                exit;
+            }
+
+            if ($action === 'tokens.create') {
+                if ($currentUser['role'] === 'viewer') {
+                    http_response_code(403);
+                    echo json_encode(['error' => 'Viewers have read-only access.']);
+                    exit;
+                }
+                $wsId = (int) ($payload['workspace_id'] ?? 0);
+                $created = (new ApiTokenRepository($pdo))->create(
+                    $wsId,
+                    (int) $currentUser['id'],
+                    (string) ($payload['name'] ?? '')
+                );
+                echo json_encode(['ok' => true, 'id' => $created['id'], 'token' => $created['token']]);
+                exit;
+            }
+
+            if ($action === 'tokens.revoke') {
+                if ($currentUser['role'] === 'viewer') {
+                    http_response_code(403);
+                    echo json_encode(['error' => 'Viewers have read-only access.']);
+                    exit;
+                }
+                (new ApiTokenRepository($pdo))->revoke(
+                    (int) ($payload['id'] ?? 0),
+                    (int) ($payload['workspace_id'] ?? 0)
+                );
+                echo json_encode(['ok' => true]);
+                exit;
+            }
+
+            if ($action === 'webhooks.create') {
+                if ($currentUser['role'] === 'viewer') {
+                    http_response_code(403);
+                    echo json_encode(['error' => 'Viewers have read-only access.']);
+                    exit;
+                }
+                $id = (new WebhookDispatcher($pdo))->create(
+                    (int) ($payload['workspace_id'] ?? 0),
+                    (string) ($payload['url'] ?? ''),
+                    (string) ($payload['events'] ?? 'post.published,post.failed,post.approved,post.rejected'),
+                    isset($payload['secret']) ? (string) $payload['secret'] : null
+                );
+                echo json_encode(['ok' => true, 'id' => $id]);
+                exit;
+            }
+
+            if ($action === 'webhooks.delete') {
+                if ($currentUser['role'] === 'viewer') {
+                    http_response_code(403);
+                    echo json_encode(['error' => 'Viewers have read-only access.']);
+                    exit;
+                }
+                (new WebhookDispatcher($pdo))->delete(
+                    (int) ($payload['id'] ?? 0),
+                    (int) ($payload['workspace_id'] ?? 0)
+                );
+                echo json_encode(['ok' => true]);
+                exit;
+            }
+
             if ($action === 'analytics.sync') {
                 $workspaceId = (int) ($payload['workspace_id'] ?? 0);
                 if ($workspaceId <= 0) {

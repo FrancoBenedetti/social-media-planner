@@ -13,6 +13,7 @@ final class ChannelRepository
 {
     public const VALID_PLATFORMS = [
         'instagram', 'facebook', 'tiktok', 'linkedin', 'youtube', 'x', 'pinterest', 'threads',
+        'bluesky', 'mastodon', 'discord', 'telegram',
     ];
 
     public function __construct(

@@ -18,7 +18,7 @@ final class PostRepository
     public function listByWorkspace(int $workspaceId): array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT p.id, p.workspace_id, p.title, p.base_caption, p.hashtags, p.status,
+            'SELECT p.id, p.workspace_id, p.title, p.base_caption, p.hashtags, p.label_name, p.label_color, p.status,
                     p.scheduled_at, p.is_evergreen, p.created_at
              FROM posts p
              WHERE p.workspace_id = :workspace_id
@@ -67,15 +67,17 @@ final class PostRepository
             $scheduledAt = $data['scheduled_at'] ?? null;
 
             $stmt = $this->pdo->prepare(
-                'INSERT INTO posts (workspace_id, author_id, title, base_caption, hashtags, status, scheduled_at, is_evergreen)
-                 VALUES (:workspace_id, :author_id, :title, :base_caption, :hashtags, :status, :scheduled_at, :is_evergreen)'
+                'INSERT INTO posts (workspace_id, author_id, title, base_caption, hashtags, label_name, label_color, status, scheduled_at, is_evergreen)
+                 VALUES (:workspace_id, :author_id, :title, :base_caption, :hashtags, :label_name, :label_color, :status, :scheduled_at, :is_evergreen)'
             );
             $stmt->execute([
                 'workspace_id' => (int) $data['workspace_id'],
                 'author_id' => isset($data['author_id']) ? (int) $data['author_id'] : null,
-                'title' => $data['title'] ?: null,
+                'title' => ($data['title'] ?? '') !== '' ? $data['title'] : null,
                 'base_caption' => $data['base_caption'],
-                'hashtags' => $data['hashtags'] ?: null,
+                'hashtags' => ($data['hashtags'] ?? '') !== '' ? $data['hashtags'] : null,
+                'label_name' => ($data['label_name'] ?? '') !== '' ? $data['label_name'] : null,
+                'label_color' => ($data['label_color'] ?? '') !== '' ? $data['label_color'] : null,
                 'status' => $status,
                 'scheduled_at' => $scheduledAt,
                 'is_evergreen' => !empty($data['is_evergreen']) ? 1 : 0,
@@ -183,7 +185,7 @@ final class PostRepository
         }
 
         $selectStmt = $this->pdo->prepare(
-            "SELECT pt.*, p.base_caption, p.hashtags, cc.platform, cc.account_handle,
+            "SELECT pt.*, p.workspace_id, p.base_caption, p.hashtags, cc.platform, cc.account_handle,
                     cc.external_account_id, cc.encrypted_access_token
              FROM post_targets pt
              INNER JOIN posts p ON p.id = pt.post_id
