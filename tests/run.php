@@ -7,9 +7,15 @@ declare(strict_types=1);
  */
 
 use App\ApprovalRepository;
+use App\ChannelRepository;
+use App\Crypto;
 use App\Database;
 use App\MediaRepository;
 use App\PostRepository;
+use App\Publishers\HttpClient;
+use App\Publishers\LinkedInPublisher;
+use App\Publishers\MetaGraphPublisher;
+use App\Publishers\PublishException;
 use App\SchedulerService;
 use App\UserRepository;
 
@@ -264,6 +270,121 @@ try {
 
         $afterRun = $scheduler->runOnce(10);
         assertSame(1, $afterRun['published'], 'Approved due post should now publish');
+    });
+
+    test('Crypto encrypts/decrypts with AES-256-GCM and rejects tampered ciphertext', function (): void {
+        $key = 'unit_test_secret_key_32_bytes_min';
+        $cipher = Crypto::encrypt('oauth_token_123', $key);
+        assertTrue($cipher !== 'oauth_token_123', 'Ciphertext must not equal plaintext');
+        assertSame('oauth_token_123', Crypto::decrypt($cipher, $key));
+
+        $raw = base64_decode($cipher, true);
+        $tampered = base64_encode(substr($raw, 0, -1) . chr(ord($raw[-1]) ^ 0xFF));
+        $failedDecrypt = false;
+        try {
+            Crypto::decrypt($tampered, $key);
+        } catch (RuntimeException) {
+            $failedDecrypt = true;
+        }
+        assertTrue($failedDecrypt, 'Tampered ciphertext must fail authentication tag');
+    });
+
+    test('ChannelRepository encrypts access token at rest', function () use ($pdo, $testWorkspaceId): void {
+        $key = 'channel_test_key';
+        $repo = new ChannelRepository($pdo, $key);
+        $chId = $repo->connect($testWorkspaceId, 'linkedin', 'Test LI', 'Acme', 'urn:li:organization:99', 'secret_li_tok');
+
+        $stored = $pdo->prepare('SELECT encrypted_access_token FROM channel_connections WHERE id = :id');
+        $stored->execute(['id' => $chId]);
+        $enc = (string) $stored->fetchColumn();
+
+        assertTrue($enc !== 'secret_li_tok' && $enc !== '', 'Token must be encrypted in DB');
+        assertSame('secret_li_tok', $repo->decryptToken($enc));
+    });
+
+    test('MetaGraphPublisher publishes IG container, post, and first_comment', function (): void {
+        $calls = [];
+        $mockHttp = new HttpClient(function (string $method, string $url, array $payload) use (&$calls): array {
+            $calls[] = [$method, $url, $payload];
+            if (str_ends_with($url, '/media')) {
+                return ['id' => 'creation_999'];
+            }
+            if (str_ends_with($url, '/media_publish')) {
+                return ['id' => 'ig_post_777'];
+            }
+            if (str_ends_with($url, '/comments')) {
+                return ['id' => 'comment_111'];
+            }
+            return [];
+        });
+
+        $pub = new MetaGraphPublisher($mockHttp);
+        $id = $pub->publish([
+            'platform' => 'instagram',
+            'external_account_id' => '17841400',
+            'base_caption' => 'Hello IG',
+            'hashtags' => '#launch',
+            'first_comment' => 'Check bio!',
+        ], ['https://example.com/img.jpg'], 'tok_abc');
+
+        assertSame('ig_post_777', $id);
+        assertSame(3, count($calls), 'Should call /media, /media_publish, and /comments');
+        assertSame('Check bio!', $calls[2][2]['message']);
+    });
+
+    test('LinkedInPublisher publishes post and first_comment', function (): void {
+        $calls = [];
+        $mockHttp = new HttpClient(function (string $method, string $url, array $payload) use (&$calls): array {
+            $calls[] = [$method, $url, $payload];
+            if (str_ends_with($url, '/posts')) {
+                return ['id' => 'urn:li:share:555'];
+            }
+            return ['id' => 'urn:li:comment:1'];
+        });
+
+        $pub = new LinkedInPublisher($mockHttp);
+        $id = $pub->publish([
+            'platform' => 'linkedin',
+            'external_account_id' => 'urn:li:organization:42',
+            'base_caption' => 'Hello LinkedIn',
+            'hashtags' => '',
+            'first_comment' => 'Read more in comments',
+        ], [], 'li_tok');
+
+        assertSame('urn:li:share:555', $id);
+        assertSame(2, count($calls), 'Should call /posts and /comments');
+    });
+
+    test('SchedulerService requeues target with backoff on transient HTTP error', function () use ($pdo, $postRepo, $testWorkspaceId): void {
+        $key = 'scheduler_retry_key';
+        $chRepo = new ChannelRepository($pdo, $key);
+        $liChId = $chRepo->connect($testWorkspaceId, 'linkedin', 'Retry LI', 'Acme', 'urn:li:org:1', 'tok');
+
+        $pastUtc = gmdate('Y-m-d H:i:s', time() - 60);
+        $postId = $postRepo->create([
+            'workspace_id' => $testWorkspaceId,
+            'title' => 'Retry Test',
+            'base_caption' => 'Transient fail',
+            'hashtags' => '',
+            'first_comment' => '',
+            'format_type' => 'feed',
+            'channel_ids' => [$liChId],
+            'scheduled_at' => $pastUtc,
+            'status' => 'scheduled',
+        ]);
+
+        $failingHttp = new HttpClient(function (): array {
+            throw new PublishException('Rate limited', true, 429);
+        });
+        $retryScheduler = new SchedulerService($postRepo, $key, 'http://localhost', $pdo, $failingHttp);
+        $res = $retryScheduler->runOnce(10);
+
+        assertSame(1, $res['retried'], 'Transient error should trigger retry');
+        assertSame(0, $res['failed']);
+
+        $posts = $postRepo->listByWorkspace($testWorkspaceId);
+        $match = array_values(array_filter($posts, static fn(array $p): bool => (int) $p['id'] === $postId));
+        assertSame('queued', $match[0]['targets'][0]['publish_status']);
     });
 } finally {
     // Cleanup test workspace & test user

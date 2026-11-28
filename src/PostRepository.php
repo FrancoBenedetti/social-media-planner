@@ -182,7 +182,8 @@ final class PostRepository
         }
 
         $selectStmt = $this->pdo->prepare(
-            "SELECT pt.*, p.base_caption, p.hashtags, cc.platform, cc.account_handle, cc.encrypted_access_token
+            "SELECT pt.*, p.base_caption, p.hashtags, cc.platform, cc.account_handle,
+                    cc.external_account_id, cc.encrypted_access_token
              FROM post_targets pt
              INNER JOIN posts p ON p.id = pt.post_id
              INNER JOIN channel_connections cc ON cc.id = pt.channel_id
@@ -229,5 +230,23 @@ final class PostRepository
             'error_message' => mb_substr($errorMessage, 0, 500),
             'id' => $targetId,
         ]);
+    }
+
+    public function requeueTargetWithBackoff(int $targetId, string $errorMessage, int $delaySeconds = 300): void
+    {
+        $stmt = $this->pdo->prepare(
+            "UPDATE post_targets
+             SET publish_status = 'queued',
+                 scheduled_at = DATE_ADD(UTC_TIMESTAMP(), INTERVAL :delay SECOND),
+                 error_message = :error_message,
+                 retry_count = retry_count + 1,
+                 locked_at = NULL,
+                 locked_by = NULL
+             WHERE id = :id"
+        );
+        $stmt->bindValue(':delay', $delaySeconds, PDO::PARAM_INT);
+        $stmt->bindValue(':error_message', mb_substr($errorMessage, 0, 500));
+        $stmt->bindValue(':id', $targetId, PDO::PARAM_INT);
+        $stmt->execute();
     }
 }

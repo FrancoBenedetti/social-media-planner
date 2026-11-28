@@ -1,0 +1,169 @@
+<?php
+declare(strict_types=1);
+
+use App\Auth;
+use App\ChannelRepository;
+use App\Database;
+use App\WorkspaceRepository;
+
+$config = require dirname(__DIR__) . '/src/bootstrap.php';
+$pdo = Database::connect($config['db']);
+$currentUser = Auth::requireAuthPage($pdo);
+
+if ($currentUser['role'] === 'viewer') {
+    http_response_code(403);
+    echo 'Forbidden: Viewer accounts cannot manage channels.';
+    exit;
+}
+
+$workspaceRepo = new WorkspaceRepository($pdo);
+$channelRepo = new ChannelRepository($pdo, $config['app']['key']);
+$workspaces = $workspaceRepo->listWorkspaces();
+$workspaceId = isset($_GET['workspace_id'])
+    ? (int) $_GET['workspace_id']
+    : (int) ($workspaces[0]['id'] ?? 1);
+
+$message = '';
+$error = '';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $csrfProvided = $_POST['csrf_token'] ?? '';
+    if (!Auth::verifyCsrf(is_string($csrfProvided) ? $csrfProvided : null)) {
+        $error = 'Invalid security token.';
+    } else {
+        try {
+            $action = (string) ($_POST['action'] ?? '');
+            if ($action === 'connect') {
+                $channelRepo->connect(
+                    (int) ($_POST['workspace_id'] ?? $workspaceId),
+                    (string) ($_POST['platform'] ?? ''),
+                    (string) ($_POST['account_name'] ?? ''),
+                    $_POST['account_handle'] ?? null,
+                    $_POST['external_account_id'] ?? null,
+                    $_POST['access_token'] ?? null
+                );
+                $message = 'Channel connected and token encrypted at rest.';
+            } elseif ($action === 'disconnect') {
+                $channelRepo->disconnect((int) ($_POST['channel_id'] ?? 0), $workspaceId);
+                $message = 'Channel disconnected and token cleared.';
+            }
+        } catch (Throwable $e) {
+            $error = $e->getMessage();
+        }
+    }
+}
+
+$channels = $workspaceRepo->listChannels($workspaceId);
+$csrf = Auth::csrfToken();
+?><!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Connected Channels — Social Media Planner</title>
+    <link rel="stylesheet" href="assets/css/app.css">
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar__brand">
+            <strong>Connected Channels</strong>
+            <a href="index.php" class="btn btn--ghost">&larr; Back to Planner</a>
+        </div>
+        <div class="topbar__actions">
+            <span class="badge"><?= htmlspecialchars($currentUser['name'], ENT_QUOTES, 'UTF-8') ?> (<?= htmlspecialchars($currentUser['role'], ENT_QUOTES, 'UTF-8') ?>)</span>
+            <form method="post" action="logout.php">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
+                <button type="submit" class="btn btn--ghost">Sign Out</button>
+            </form>
+        </div>
+    </header>
+
+    <main class="main-stage users-layout">
+        <section class="panel">
+            <h2>Connect Social Channel</h2>
+            <?php if ($message !== ''): ?>
+                <p class="alert-success" role="status"><?= htmlspecialchars($message, ENT_QUOTES, 'UTF-8') ?></p>
+            <?php endif; ?>
+            <?php if ($error !== ''): ?>
+                <p class="alert-error" role="alert"><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></p>
+            <?php endif; ?>
+
+            <form method="post" action="channels.php?workspace_id=<?= $workspaceId ?>" class="composer-fields">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
+                <input type="hidden" name="action" value="connect">
+                <input type="hidden" name="workspace_id" value="<?= $workspaceId ?>">
+
+                <label class="field">
+                    <span>Platform</span>
+                    <select name="platform">
+                        <?php foreach (ChannelRepository::VALID_PLATFORMS as $p): ?>
+                            <option value="<?= htmlspecialchars($p, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars(ucfirst($p), ENT_QUOTES, 'UTF-8') ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </label>
+
+                <label class="field">
+                    <span>Account Name</span>
+                    <input type="text" name="account_name" required placeholder="e.g. Acme Instagram">
+                </label>
+
+                <label class="field">
+                    <span>Handle</span>
+                    <input type="text" name="account_handle" placeholder="e.g. @acme">
+                </label>
+
+                <label class="field">
+                    <span>External Account / Page ID / Author URN</span>
+                    <input type="text" name="external_account_id" placeholder="e.g. 17841400... or urn:li:organization:...">
+                </label>
+
+                <label class="field">
+                    <span>OAuth Access Token (encrypted with AES-256-GCM; blank = dev stub)</span>
+                    <input type="password" name="access_token" autocomplete="off">
+                </label>
+
+                <button type="submit" class="btn btn--primary">Connect Channel</button>
+            </form>
+        </section>
+
+        <section class="panel">
+            <h2>Workspace Channels</h2>
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Platform</th>
+                            <th>Account</th>
+                            <th>Handle</th>
+                            <th>Status</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($channels as $ch): ?>
+                            <tr>
+                                <td><?= htmlspecialchars($ch['platform'], ENT_QUOTES, 'UTF-8') ?></td>
+                                <td><?= htmlspecialchars($ch['account_name'], ENT_QUOTES, 'UTF-8') ?></td>
+                                <td><?= htmlspecialchars((string) ($ch['account_handle'] ?? '—'), ENT_QUOTES, 'UTF-8') ?></td>
+                                <td><span class="badge"><?= htmlspecialchars($ch['status'], ENT_QUOTES, 'UTF-8') ?></span></td>
+                                <td>
+                                    <?php if ($ch['status'] === 'connected'): ?>
+                                        <form method="post" action="channels.php?workspace_id=<?= $workspaceId ?>">
+                                            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
+                                            <input type="hidden" name="action" value="disconnect">
+                                            <input type="hidden" name="channel_id" value="<?= (int) $ch['id'] ?>">
+                                            <button type="submit" class="btn btn--ghost">Disconnect</button>
+                                        </form>
+                                    <?php else: ?>
+                                        <span class="sidebar__hint">Disconnected</span>
+                                    <?php endif; ?>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+</body>
+</html>

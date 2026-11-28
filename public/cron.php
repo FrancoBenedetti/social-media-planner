@@ -22,7 +22,12 @@ if ($expected === '' || !is_string($provided) || !hash_equals($expected, $provid
 }
 
 $pdo = Database::connect($config['db']);
-$scheduler = new SchedulerService(new PostRepository($pdo));
+$scheduler = new SchedulerService(
+    new PostRepository($pdo),
+    $config['app']['key'],
+    $config['app']['url'],
+    $pdo
+);
 $summary = $scheduler->runOnce(10);
 
 echo json_encode(['ok' => true, 'summary' => $summary]);

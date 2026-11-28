@@ -33,6 +33,7 @@ $csrf = Auth::csrfToken();
                 <button type="button" id="open-composer-btn" class="btn btn--primary" command="show-modal" commandfor="composer-dialog">
                     + New Post
                 </button>
+                <a href="channels.php" class="btn btn--ghost">Channels</a>
             <?php endif; ?>
             <?php if ($currentUser['role'] === 'admin'): ?>
                 <a href="users.php" class="btn btn--ghost">Users</a>

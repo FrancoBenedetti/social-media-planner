@@ -3,15 +3,30 @@ declare(strict_types=1);
 
 namespace App;
 
+use App\Publishers\HttpClient;
+use App\Publishers\LinkedInPublisher;
+use App\Publishers\MetaGraphPublisher;
+use App\Publishers\PublishException;
+use App\Publishers\PublisherInterface;
+use App\Publishers\StubPublisher;
+use PDO;
 use Throwable;
 
 /**
- * Processes due post_targets claimed from MariaDB.
+ * Processes due post_targets claimed from MariaDB and dispatches to platform publishers.
  */
 final class SchedulerService
 {
-    public function __construct(private readonly PostRepository $posts)
-    {
+    private readonly HttpClient $http;
+
+    public function __construct(
+        private readonly PostRepository $posts,
+        private readonly string $appKey = '',
+        private readonly string $appUrl = '',
+        private readonly ?PDO $pdo = null,
+        ?HttpClient $http = null
+    ) {
+        $this->http = $http ?? new HttpClient();
     }
 
     public function runOnce(int $batchSize = 10): array
@@ -19,22 +34,41 @@ final class SchedulerService
         $workerId = bin2hex(random_bytes(8));
         $dueTargets = $this->posts->claimDueTargets($workerId, $batchSize);
 
+        $mediaByPost = [];
+        if ($this->pdo !== null && $dueTargets !== []) {
+            $postIds = array_values(array_unique(array_map(
+                static fn(array $t): int => (int) $t['post_id'],
+                $dueTargets
+            )));
+            $mediaByPost = (new MediaRepository($this->pdo))->listForPosts($postIds);
+        }
+
         $results = [
             'claimed' => count($dueTargets),
             'published' => 0,
+            'retried' => 0,
             'failed' => 0,
         ];
 
         foreach ($dueTargets as $target) {
             try {
-                // Platform API adapter dispatch point (Meta Graph, TikTok, LinkedIn, etc.)
-                $externalId = $this->publishToPlatform($target);
+                $mediaUrls = $this->buildMediaUrls($mediaByPost[(int) $target['post_id']] ?? []);
+                $externalId = $this->publishToPlatform($target, $mediaUrls);
                 $this->posts->markTargetPublished(
                     (int) $target['id'],
                     (int) $target['post_id'],
                     $externalId
                 );
                 $results['published']++;
+            } catch (PublishException $e) {
+                $retries = (int) ($target['retry_count'] ?? 0);
+                if ($e->isTransient() && $retries < 3) {
+                    $this->posts->requeueTargetWithBackoff((int) $target['id'], $e->getMessage(), 300 * ($retries + 1));
+                    $results['retried']++;
+                } else {
+                    $this->posts->markTargetFailed((int) $target['id'], $e->getMessage());
+                    $results['failed']++;
+                }
             } catch (Throwable $e) {
                 $this->posts->markTargetFailed((int) $target['id'], $e->getMessage());
                 $results['failed']++;
@@ -44,9 +78,36 @@ final class SchedulerService
         return $results;
     }
 
-    private function publishToPlatform(array $target): string
+    private function buildMediaUrls(array $assets): array
     {
-        // Stub adapter: replace with real OAuth REST calls per $target['platform']
-        return sprintf('%s_sim_%s', $target['platform'], bin2hex(random_bytes(4)));
+        $base = rtrim($this->appUrl, '/');
+        if ($base === '') {
+            return [];
+        }
+        return array_map(
+            static fn(array $a): string => $base . '/' . ltrim((string) $a['file_path'], '/'),
+            $assets
+        );
+    }
+
+    private function publishToPlatform(array $target, array $mediaUrls): string
+    {
+        $encrypted = (string) ($target['encrypted_access_token'] ?? '');
+        if ($encrypted === '' || $this->appKey === '') {
+            return (new StubPublisher())->publish($target, $mediaUrls, '');
+        }
+
+        $token = Crypto::decrypt($encrypted, $this->appKey);
+        $publisher = $this->resolvePublisher((string) ($target['platform'] ?? ''));
+        return $publisher->publish($target, $mediaUrls, $token);
+    }
+
+    private function resolvePublisher(string $platform): PublisherInterface
+    {
+        return match ($platform) {
+            'instagram', 'facebook' => new MetaGraphPublisher($this->http),
+            'linkedin' => new LinkedInPublisher($this->http),
+            default => new StubPublisher(),
+        };
     }
 }
