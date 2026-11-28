@@ -180,32 +180,74 @@ function renderDrafts() {
     els.draftsTray.replaceChildren(...drafts.map(createPostCard));
 }
 
+function formatWeekRangeLabel(start, end) {
+    const startFmt = start.toLocaleString(undefined, { day: 'numeric', month: 'short' });
+    const endFmt = end.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    return `${startFmt} – ${endFmt}`;
+}
+
 function renderCalendar() {
+    const todayStr = Temporal.Now.plainDateISO(state.timeZone).toString();
+    const isMonth = state.calendarMode === 'month';
     let cells;
-    if (state.calendarMode === 'month') {
+
+    if (isMonth) {
         const monthData = getMonthDates(state.monthOffset);
         cells = monthData.cells;
         els.calendarRangeLabel.textContent = monthData.monthLabel;
         els.calendarGrid.classList.add('calendar-grid--month');
     } else {
         cells = getWeekDates(state.weekOffset);
-        els.calendarRangeLabel.textContent = `${cells[0].date.toString()} to ${cells[6].date.toString()}`;
+        els.calendarRangeLabel.textContent = formatWeekRangeLabel(cells[0].date, cells[6].date);
         els.calendarGrid.classList.remove('calendar-grid--month');
+    }
+
+    const fragmentNodes = [];
+    if (isMonth) {
+        const weekdayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+        for (const label of weekdayLabels) {
+            const cell = document.createElement('div');
+            cell.className = 'calendar-weekday';
+            cell.textContent = label;
+            fragmentNodes.push(cell);
+        }
     }
 
     const columns = cells.map(({ date, isOutside }) => {
         const dateStr = date.toString();
+        const isToday = dateStr === todayStr;
+        const isWeekend = date.dayOfWeek >= 6;
+
         const col = document.createElement('div');
-        col.className = isOutside ? 'day-column day-column--outside' : 'day-column';
+        col.className = [
+            'day-column',
+            isOutside ? 'day-column--outside' : '',
+            isToday ? 'day-column--today' : '',
+            isWeekend && !isOutside ? 'day-column--weekend' : '',
+        ].filter(Boolean).join(' ');
         attachDropZone(col, dateStr);
 
         const header = document.createElement('div');
         header.className = 'day-column__header';
-        header.textContent = date.toLocaleString(undefined, {
-            weekday: 'short',
-            month: 'short',
-            day: 'numeric',
-        });
+
+        if (isMonth) {
+            const dateBadge = document.createElement('span');
+            dateBadge.className = 'day-column__date';
+            dateBadge.textContent = date.day === 1
+                ? date.toLocaleString(undefined, { day: 'numeric', month: 'short' })
+                : String(date.day);
+            header.appendChild(dateBadge);
+        } else {
+            const weekdaySpan = document.createElement('span');
+            weekdaySpan.className = 'day-column__weekday';
+            weekdaySpan.textContent = date.toLocaleString(undefined, { weekday: 'short' });
+
+            const dateSpan = document.createElement('span');
+            dateSpan.className = 'day-column__date';
+            dateSpan.textContent = date.toLocaleString(undefined, { day: 'numeric', month: 'short' });
+
+            header.append(weekdaySpan, dateSpan);
+        }
         col.appendChild(header);
 
         const dayPosts = state.posts.filter(
@@ -215,7 +257,7 @@ function renderCalendar() {
         return col;
     });
 
-    els.calendarGrid.replaceChildren(...columns);
+    els.calendarGrid.replaceChildren(...fragmentNodes, ...columns);
 }
 
 function renderIgGrid() {
@@ -437,6 +479,15 @@ function bindEvents() {
         renderCalendar();
     });
 
+    document.getElementById('today-period-btn')?.addEventListener('click', () => {
+        if (state.calendarMode === 'month') {
+            state.monthOffset = 0;
+        } else {
+            state.weekOffset = 0;
+        }
+        renderCalendar();
+    });
+
     document.getElementById('next-period-btn').addEventListener('click', () => {
         if (state.calendarMode === 'month') {
             state.monthOffset += 1;
@@ -547,11 +598,12 @@ function bindEvents() {
         await loadWorkspace(state.activeWorkspaceId);
     });
 
-    document.querySelectorAll('.view-toggle button').forEach((btn) => {
+    document.querySelectorAll('[data-view]').forEach((btn) => {
         btn.addEventListener('click', () => {
-            document.querySelectorAll('.view-toggle button').forEach((b) => b.classList.remove('is-active'));
+            document.querySelectorAll('[data-view]').forEach((b) => b.classList.remove('is-active'));
             btn.classList.add('is-active');
             const view = btn.dataset.view;
+            state.activeView = view;
             els.calendarView.hidden = view !== 'calendar';
             els.igGridView.hidden = view !== 'ig-grid';
         });

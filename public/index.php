@@ -83,8 +83,9 @@ if ($currentUser['role'] === 'admin') {
                 <div class="calendar-toolbar">
                     <div class="calendar-nav">
                         <button type="button" id="prev-period-btn" class="btn btn--ghost">&larr; Prev</button>
-                        <h1 id="calendar-range-label">Week</h1>
+                        <button type="button" id="today-period-btn" class="btn btn--ghost">Today</button>
                         <button type="button" id="next-period-btn" class="btn btn--ghost">Next &rarr;</button>
+                        <h1 id="calendar-range-label">Week</h1>
                     </div>
                     <div class="view-toggle" role="group" aria-label="Calendar Granularity">
                         <button type="button" class="btn btn--ghost is-active" data-cal-mode="week">Week</button>
