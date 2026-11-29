@@ -139,6 +139,15 @@ $csrf = Auth::csrfToken();
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Install — Social Media Planner</title>
+    <meta name="color-scheme" content="light dark">
+    <script>
+        try {
+            const s = localStorage.getItem('color-scheme');
+            if (s === 'light' || s === 'dark') {
+                document.querySelector('meta[name="color-scheme"]').content = s;
+            }
+        } catch (e) {}
+    </script>
     <link rel="stylesheet" href="assets/css/app.css">
 </head>
 <body class="auth-page">
@@ -217,5 +226,6 @@ $csrf = Auth::csrfToken();
             <button type="submit" class="btn btn--primary">Install &amp; Initialize Database</button>
         </form>
     </main>
+    <script type="module" src="assets/js/theme.js"></script>
 </body>
 </html>

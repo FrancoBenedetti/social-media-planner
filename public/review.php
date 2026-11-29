@@ -20,6 +20,15 @@ if ($post === null) {
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>Review Link Invalid — Social Media Planner</title>
+        <meta name="color-scheme" content="light dark">
+        <script>
+            try {
+                const s = localStorage.getItem('color-scheme');
+                if (s === 'light' || s === 'dark') {
+                    document.querySelector('meta[name="color-scheme"]').content = s;
+                }
+            } catch (e) {}
+        </script>
         <link rel="stylesheet" href="assets/css/app.css">
     </head>
     <body class="auth-page">
@@ -27,6 +36,7 @@ if ($post === null) {
             <h1>Review Link Not Found</h1>
             <p class="sidebar__hint">This approval link is invalid or the post has been removed.</p>
         </main>
+        <script type="module" src="assets/js/theme.js"></script>
     </body>
     </html>
     <?php
@@ -69,6 +79,15 @@ if (!empty($post['scheduled_at'])) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Post Review — <?= htmlspecialchars($post['workspace_name'], ENT_QUOTES, 'UTF-8') ?></title>
+    <meta name="color-scheme" content="light dark">
+    <script>
+        try {
+            const s = localStorage.getItem('color-scheme');
+            if (s === 'light' || s === 'dark') {
+                document.querySelector('meta[name="color-scheme"]').content = s;
+            }
+        } catch (e) {}
+    </script>
     <link rel="stylesheet" href="assets/css/app.css">
 </head>
 <body class="auth-page">
@@ -155,5 +174,6 @@ if (!empty($post['scheduled_at'])) {
             </section>
         <?php endif; ?>
     </main>
+    <script type="module" src="assets/js/theme.js"></script>
 </body>
 </html>

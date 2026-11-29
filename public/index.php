@@ -34,6 +34,15 @@ if ($currentUser['role'] === 'admin') {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
     <title>Social Media Planner</title>
+    <meta name="color-scheme" content="light dark">
+    <script>
+        try {
+            const s = localStorage.getItem('color-scheme');
+            if (s === 'light' || s === 'dark') {
+                document.querySelector('meta[name="color-scheme"]').content = s;
+            }
+        } catch (e) {}
+    </script>
     <link rel="stylesheet" href="assets/css/app.css">
 </head>
 <body>
@@ -63,6 +72,10 @@ if ($currentUser['role'] === 'admin') {
                 </a>
             <?php endif; ?>
             <span class="badge"><?= htmlspecialchars($currentUser['name'], ENT_QUOTES, 'UTF-8') ?> (<?= htmlspecialchars($currentUser['role'], ENT_QUOTES, 'UTF-8') ?>)</span>
+            <button type="button" id="theme-toggle-btn" class="btn btn--ghost theme-toggle" aria-label="Toggle color theme" title="Toggle color theme">
+                <span class="theme-toggle__to-dark" aria-hidden="true">🌙</span>
+                <span class="theme-toggle__to-light" aria-hidden="true">☀️</span>
+            </button>
             <form method="post" action="logout.php">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
                 <button type="submit" class="btn btn--ghost">Sign Out</button>
@@ -266,6 +279,7 @@ if ($currentUser['role'] === 'admin') {
         </div>
     </dialog>
 
+    <script type="module" src="assets/js/theme.js"></script>
     <script type="module" src="assets/js/app.js"></script>
 </body>
 </html>

@@ -58,6 +58,15 @@ $csrf = Auth::csrfToken();
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Updates &amp; Migrations — Social Media Planner</title>
+    <meta name="color-scheme" content="light dark">
+    <script>
+        try {
+            const s = localStorage.getItem('color-scheme');
+            if (s === 'light' || s === 'dark') {
+                document.querySelector('meta[name="color-scheme"]').content = s;
+            }
+        } catch (e) {}
+    </script>
     <link rel="stylesheet" href="assets/css/app.css">
 </head>
 <body>
@@ -68,6 +77,10 @@ $csrf = Auth::csrfToken();
         </div>
         <div class="topbar__actions">
             <span class="badge">v<?= htmlspecialchars($config['app']['version'], ENT_QUOTES, 'UTF-8') ?></span>
+            <button type="button" id="theme-toggle-btn" class="btn btn--ghost theme-toggle" aria-label="Toggle color theme" title="Toggle color theme">
+                <span class="theme-toggle__to-dark" aria-hidden="true">🌙</span>
+                <span class="theme-toggle__to-light" aria-hidden="true">☀️</span>
+            </button>
             <form method="post" action="logout.php">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
                 <button type="submit" class="btn btn--ghost">Sign Out</button>
@@ -131,5 +144,6 @@ $csrf = Auth::csrfToken();
             </div>
         </section>
     </main>
+    <script type="module" src="assets/js/theme.js"></script>
 </body>
 </html>
