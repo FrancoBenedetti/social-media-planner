@@ -7,7 +7,7 @@ const timezones = JSON.parse(document.getElementById('timezones-data').textConte
 
 function showFeedback(msg, isError = false) {
     feedback.textContent = msg;
-    feedback.style.color = isError ? '#dc2626' : '#16a34a';
+    feedback.style.color = isError ? 'var(--danger)' : 'var(--success)';
 }
 
 function buildTimezoneSelect(selectedTz) {

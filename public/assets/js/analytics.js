@@ -71,19 +71,19 @@ function buildLineChartSvg(series, valueKey, color = '#6366f1') {
         const y = padTop + plotH - ratio * plotH;
         const label = Math.round(maxVal * ratio);
         return `
-            <line x1="${padLeft}" y1="${y.toFixed(1)}" x2="${width - padRight}" y2="${y.toFixed(1)}" stroke="#e2e8f0" stroke-dasharray="3,3" />
-            <text x="${padLeft - 6}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="10" fill="#64748b">${formatNumber(label)}</text>
+            <line x1="${padLeft}" y1="${y.toFixed(1)}" x2="${width - padRight}" y2="${y.toFixed(1)}" stroke="var(--grid-line)" stroke-dasharray="3,3" />
+            <text x="${padLeft - 6}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="10" fill="var(--muted)">${formatNumber(label)}</text>
         `;
     }).join('');
 
     const step = Math.max(1, Math.floor(series.length / 6));
     const xLabels = coords
         .filter((_, i) => i === 0 || i === coords.length - 1 || i % step === 0)
-        .map((c) => `<text x="${c.x.toFixed(1)}" y="${height - 6}" text-anchor="middle" font-size="10" fill="#64748b">${escapeHtml(c.date.slice(5))}</text>`)
+        .map((c) => `<text x="${c.x.toFixed(1)}" y="${height - 6}" text-anchor="middle" font-size="10" fill="var(--muted)">${escapeHtml(c.date.slice(5))}</text>`)
         .join('');
 
     const dots = coords.map((c) => `
-        <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3.2" fill="${color}" stroke="#fff" stroke-width="1.5">
+        <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3.2" fill="${color}" stroke="var(--surface)" stroke-width="1.5">
             <title>${escapeHtml(c.date)}: ${formatNumber(c.val)}</title>
         </circle>
     `).join('');
