@@ -6,7 +6,7 @@ const feedback = document.getElementById('user-feedback');
 
 function showFeedback(msg, isError = false) {
     feedback.textContent = msg;
-    feedback.style.color = isError ? 'var(--danger)' : 'var(--success)';
+    feedback.style.color = isError ? 'var(--danger-text)' : 'var(--success-text)';
 }
 
 function renderUsers(users) {

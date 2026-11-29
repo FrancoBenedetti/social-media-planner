@@ -36,13 +36,15 @@
     --muted-light: #5c6478;
     --muted-dark: #94a3b8;
     --primary-light: #2563eb;
-    --primary-dark: #3b82f6;
+    --primary-dark: #2563eb;
     --primary-hover-light: #1d4ed8;
-    --primary-hover-dark: #60a5fa;
+    --primary-hover-dark: #1d4ed8;
+    --primary-text-light: #2563eb;
+    --primary-text-dark: #60a5fa;
     --primary-tint-light: #eff6ff;
     --primary-tint-dark: #172554;
     --danger-light: #dc2626;
-    --danger-dark: #ef4444;
+    --danger-dark: #dc2626;
     --danger-bg-light: #fee2e2;
     --danger-bg-dark: #450a0a;
     --danger-border-light: #fecaca;
@@ -102,6 +104,7 @@
     --muted: var(--muted-light);
     --primary: var(--primary-light);
     --primary-hover: var(--primary-hover-light);
+    --primary-text: var(--primary-text-light);
     --primary-tint: var(--primary-tint-light);
     --danger: var(--danger-light);
     --danger-bg: var(--danger-bg-light);
@@ -152,6 +155,7 @@
         --muted: var(--muted-dark);
         --primary: var(--primary-dark);
         --primary-hover: var(--primary-hover-dark);
+        --primary-text: var(--primary-text-dark);
         --primary-tint: var(--primary-tint-dark);
         --danger: var(--danger-dark);
         --danger-bg: var(--danger-bg-dark);
@@ -198,6 +202,7 @@
         --muted: light-dark(var(--muted-light), var(--muted-dark));
         --primary: light-dark(var(--primary-light), var(--primary-dark));
         --primary-hover: light-dark(var(--primary-hover-light), var(--primary-hover-dark));
+        --primary-text: light-dark(var(--primary-text-light), var(--primary-text-dark));
         --primary-tint: light-dark(var(--primary-tint-light), var(--primary-tint-dark));
         --danger: light-dark(var(--danger-light), var(--danger-dark));
         --danger-bg: light-dark(var(--danger-bg-light), var(--danger-bg-dark));
@@ -456,7 +461,7 @@ body {
 }
 
 .day-column--today .day-column__weekday {
-    color: var(--primary);
+    color: var(--primary-text);
 }
 
 .post-card {
@@ -551,7 +556,7 @@ body {
 
 .view-toggle .btn.is-active {
     background: var(--surface);
-    color: var(--primary);
+    color: var(--primary-text);
     font-weight: 600;
     box-shadow: var(--shadow-sm);
 }
@@ -815,7 +820,7 @@ dialog::backdrop {
 }
 
 .preview-card__caption { margin: 0 0 0.35rem; font-size: 0.88rem; white-space: pre-wrap; }
-.preview-card__hashtags { margin: 0; color: var(--primary); font-size: 0.82rem; }
+.preview-card__hashtags { margin: 0; color: var(--primary-text); font-size: 0.82rem; }
 
 @media (max-width: 960px) {
     .workspace-layout { grid-template-columns: 1fr; }
