@@ -111,6 +111,13 @@ export const api = {
     },
     syncAnalytics: (workspaceId) =>
         request('analytics.sync', { method: 'POST', body: JSON.stringify({ workspace_id: workspaceId }) }),
+    listWorkspaces: () => request('workspaces.list'),
+    createWorkspace: (payload) =>
+        request('workspaces.create', { method: 'POST', body: JSON.stringify(payload) }),
+    updateWorkspace: (payload) =>
+        request('workspaces.update', { method: 'POST', body: JSON.stringify(payload) }),
+    deleteWorkspace: (id) =>
+        request('workspaces.delete', { method: 'POST', body: JSON.stringify({ id }) }),
     getAnalyticsCsvUrl: (workspaceId, days = 30, platform = 'all') => {
         const params = new URLSearchParams({
             action: 'analytics.export_csv',

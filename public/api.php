@@ -104,6 +104,16 @@ try {
         exit;
     }
 
+    if ($method === 'GET' && $action === 'workspaces.list') {
+        if ($currentUser['role'] !== 'admin') {
+            http_response_code(403);
+            echo json_encode(['error' => 'Admin access required.']);
+            exit;
+        }
+        echo json_encode(['workspaces' => $workspaceRepo->listWorkspaces()], JSON_THROW_ON_ERROR);
+        exit;
+    }
+
     if ($method === 'GET' && ($action === 'analytics.summary' || $action === 'analytics.export_csv')) {
         $workspaceId = (int) ($_GET['workspace_id'] ?? 1);
         $days = max(1, min(365, (int) ($_GET['days'] ?? 30)));
@@ -472,6 +482,31 @@ try {
                     }
                 }
                 $userRepo->update($targetId, $payload);
+                echo json_encode(['ok' => true]);
+                exit;
+            }
+
+            if ($action === 'workspaces.create') {
+                $newId = $workspaceRepo->create(
+                    (string) ($payload['name'] ?? ''),
+                    (string) ($payload['timezone'] ?? 'Africa/Johannesburg')
+                );
+                echo json_encode(['ok' => true, 'id' => $newId]);
+                exit;
+            }
+
+            if ($action === 'workspaces.update') {
+                $workspaceRepo->update(
+                    (int) ($payload['id'] ?? 0),
+                    (string) ($payload['name'] ?? ''),
+                    (string) ($payload['timezone'] ?? 'Africa/Johannesburg')
+                );
+                echo json_encode(['ok' => true]);
+                exit;
+            }
+
+            if ($action === 'workspaces.delete') {
+                $workspaceRepo->delete((int) ($payload['id'] ?? 0));
                 echo json_encode(['ok' => true]);
                 exit;
             }

@@ -734,6 +734,43 @@ try {
         assertSame('555', $tg->publish(['external_account_id' => '@mychan', 'base_caption' => 'Hello TG'], [], 'bot_123'));
         assertSame(5, count($calls));
     });
+
+    test('WorkspaceRepository creates, updates, validates, and deletes brands', function () use ($pdo): void {
+        $repo = new \App\WorkspaceRepository($pdo);
+        $newId = $repo->create('  Acme Brand  ', 'America/New_York');
+        assertTrue($newId > 0);
+
+        $all = $repo->listWorkspaces();
+        $found = array_values(array_filter($all, static fn (array $w): bool => (int) $w['id'] === $newId));
+        assertSame(1, count($found));
+        assertSame('Acme Brand', $found[0]['name']);
+        assertSame('America/New_York', $found[0]['timezone']);
+
+        $repo->update($newId, 'Acme Brand Renamed', 'Europe/London');
+        $updated = array_values(array_filter($repo->listWorkspaces(), static fn (array $w): bool => (int) $w['id'] === $newId));
+        assertSame('Acme Brand Renamed', $updated[0]['name']);
+        assertSame('Europe/London', $updated[0]['timezone']);
+
+        $badTzThrown = false;
+        try {
+            $repo->create('Bad TZ', 'Mars/Olympus');
+        } catch (InvalidArgumentException) {
+            $badTzThrown = true;
+        }
+        assertTrue($badTzThrown);
+
+        $badNameThrown = false;
+        try {
+            $repo->update($newId, '   ', 'UTC');
+        } catch (InvalidArgumentException) {
+            $badNameThrown = true;
+        }
+        assertTrue($badNameThrown);
+
+        $repo->delete($newId);
+        $afterDelete = array_values(array_filter($repo->listWorkspaces(), static fn (array $w): bool => (int) $w['id'] === $newId));
+        assertSame(0, count($afterDelete));
+    });
 } finally {
     // Cleanup test workspace & test user
     $pdo->prepare('DELETE FROM workspaces WHERE id = :id')->execute(['id' => $testWorkspaceId]);

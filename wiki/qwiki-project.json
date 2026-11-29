@@ -1,0 +1,169 @@
+{
+  "name": "Social Media Planner User Manual",
+  "slug": "social-media-planner-manual",
+  "version": "1.0.0",
+  "doc_type_preset": "user-guide",
+  "description": "User manual for Social Media Planner covering planning, scheduling, live previews, approvals, analytics, channel setup, and team administration.",
+  "docs_dir": "docs",
+  "assets_dir": "docs/assets",
+  "default_status": "published",
+  "public_shareable": true,
+  "wiki_url": "https://home.qwiki.wiki/planner/",
+  "api_key": "qwk_llm_14aa03f81a09cd038a33af0672dfd7e1",
+  "categories": [
+    {
+      "id": "getting-started",
+      "title": "Getting Started",
+      "description": "Platform overview, signing in, workspaces, and your first scheduled post"
+    },
+    {
+      "id": "planning-and-publishing",
+      "title": "Planning & Publishing",
+      "description": "Creating content, organizing the calendar, connecting channels, and managing approvals"
+    },
+    {
+      "id": "content-creation",
+      "title": "Content Creation & Preview",
+      "description": "Drafts, calendar scheduling, post composer, media uploads, IG Grid Preview, and Queue Slots",
+      "parent": "planning-and-publishing"
+    },
+    {
+      "id": "channels-and-approvals",
+      "title": "Channels & Approval Workflows",
+      "description": "Connecting social accounts, team approvals, and no-login client review links",
+      "parent": "planning-and-publishing"
+    },
+    {
+      "id": "analytics-and-admin",
+      "title": "Analytics, Team & Automation",
+      "description": "Performance reporting, team roles, Bearer API tokens, and outgoing webhooks"
+    },
+    {
+      "id": "troubleshooting",
+      "title": "Troubleshooting & FAQ",
+      "description": "Frequently asked questions and resolutions for publishing, media, and sync issues"
+    }
+  ],
+  "documents": [
+    {
+      "file": "00-getting-started/01-welcome-and-overview.md",
+      "category": "getting-started",
+      "slug": "welcome-and-overview",
+      "title": "Welcome & Platform Overview",
+      "type": "markdown",
+      "status": "published",
+      "doc_id": "doc_ca703e07bb74bcea",
+      "share_key": "15c55417c0e1beca"
+    },
+    {
+      "file": "00-getting-started/02-quick-start.md",
+      "category": "getting-started",
+      "slug": "quick-start-guide",
+      "title": "Quick Start Guide",
+      "type": "markdown",
+      "status": "published",
+      "doc_id": "doc_fe34484b1e9eac64",
+      "share_key": "28809d22ce697f9a"
+    },
+    {
+      "file": "01-planning-and-publishing/01-drafts-and-calendar.md",
+      "category": "content-creation",
+      "slug": "drafts-and-calendar",
+      "title": "Drafts, Quick Ideas & Calendar",
+      "type": "markdown",
+      "status": "published",
+      "doc_id": "doc_f7367ea5cf06ea0f",
+      "share_key": "da0d9db4721561a6"
+    },
+    {
+      "file": "01-planning-and-publishing/02-post-composer-and-media.md",
+      "category": "content-creation",
+      "slug": "post-composer-and-media",
+      "title": "Post Composer, Media & Live Preview",
+      "type": "markdown",
+      "status": "published",
+      "doc_id": "doc_969b969a27b81a4b",
+      "share_key": "73e7c42798413ef2"
+    },
+    {
+      "file": "01-planning-and-publishing/03-ig-grid-and-queue-slots.md",
+      "category": "content-creation",
+      "slug": "ig-grid-and-queue-slots",
+      "title": "IG Grid Preview & Queue Slots",
+      "type": "markdown",
+      "status": "published",
+      "doc_id": "doc_645ff093936e756e",
+      "share_key": "48ac5af452cf1248"
+    },
+    {
+      "file": "01-planning-and-publishing/04-connecting-channels.md",
+      "category": "channels-and-approvals",
+      "slug": "connecting-channels",
+      "title": "Connecting Social Channels",
+      "type": "markdown",
+      "status": "published",
+      "doc_id": "doc_e20a2d3afb6713b7",
+      "share_key": "da8a7b6da73d0e49"
+    },
+    {
+      "file": "01-planning-and-publishing/05-approvals-and-client-review.md",
+      "category": "channels-and-approvals",
+      "slug": "approvals-and-client-review",
+      "title": "Team Approvals & Client Review Links",
+      "type": "markdown",
+      "status": "published",
+      "doc_id": "doc_feaafc69be9ad5c1",
+      "share_key": "ba122c75c29adb6c"
+    },
+    {
+      "file": "02-analytics-and-admin/01-analytics-and-reporting.md",
+      "category": "analytics-and-admin",
+      "slug": "analytics-and-reporting",
+      "title": "Analytics & Performance Reporting",
+      "type": "markdown",
+      "status": "published",
+      "doc_id": "doc_34ffac61cf9e3b38",
+      "share_key": "6741cf7df5a329e9"
+    },
+    {
+      "file": "02-analytics-and-admin/02-team-roles-and-users.md",
+      "category": "analytics-and-admin",
+      "slug": "team-roles-and-users",
+      "title": "Team Roles & User Management",
+      "type": "markdown",
+      "status": "published",
+      "doc_id": "doc_485d9ff5e40dcd2f",
+      "share_key": "5683a25efd210d5a"
+    },
+    {
+      "file": "02-analytics-and-admin/03-automation-and-webhooks.md",
+      "category": "analytics-and-admin",
+      "slug": "automation-and-webhooks",
+      "title": "Automation Tokens & Webhooks",
+      "type": "markdown",
+      "status": "published",
+      "doc_id": "doc_d69e7b42a374926f",
+      "share_key": "c3f7358e68278ade"
+    },
+    {
+      "file": "03-troubleshooting/01-frequently-asked-questions.md",
+      "category": "troubleshooting",
+      "slug": "frequently-asked-questions",
+      "title": "Frequently Asked Questions",
+      "type": "markdown",
+      "status": "published",
+      "doc_id": "doc_4d604a9400b38067",
+      "share_key": "95a3b4a3ab40ebdf"
+    },
+    {
+      "file": "03-troubleshooting/02-publishing-and-media-troubleshooting.md",
+      "category": "troubleshooting",
+      "slug": "publishing-and-media-troubleshooting",
+      "title": "Publishing, Media & Sync Troubleshooting",
+      "type": "markdown",
+      "status": "published",
+      "doc_id": "doc_902ed347bb786a8d",
+      "share_key": "16507419eff701d8"
+    }
+  ]
+}

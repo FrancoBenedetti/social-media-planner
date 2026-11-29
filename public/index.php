@@ -56,6 +56,7 @@ if ($currentUser['role'] === 'admin') {
                 <a href="channels.php" class="btn btn--ghost">Channels</a>
             <?php endif; ?>
             <?php if ($currentUser['role'] === 'admin'): ?>
+                <a href="brands.php" class="btn btn--ghost">Brands</a>
                 <a href="users.php" class="btn btn--ghost">Users</a>
                 <a href="update.php" class="btn <?= $updatePrompt !== null ? 'btn--danger' : 'btn--ghost' ?>">
                     <?= $updatePrompt !== null ? htmlspecialchars($updatePrompt, ENT_QUOTES, 'UTF-8') : 'Updates' ?>
