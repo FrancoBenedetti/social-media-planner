@@ -332,9 +332,8 @@ try {
             exit;
         }
 
-        if (str_starts_with($action, 'users.')) {
-            if ($action === 'signatures.create') {
-                if ($currentUser['role'] === 'viewer') {
+        if ($action === 'signatures.create') {
+            if ($currentUser['role'] === 'viewer') {
                     http_response_code(403);
                     echo json_encode(['error' => 'Viewers have read-only access.']);
                     exit;
@@ -450,6 +449,7 @@ try {
                 exit;
             }
 
+        if (str_starts_with($action, 'users.') || str_starts_with($action, 'workspaces.')) {
             if ($currentUser['role'] !== 'admin') {
                 http_response_code(403);
                 echo json_encode(['error' => 'Admin access required.']);
