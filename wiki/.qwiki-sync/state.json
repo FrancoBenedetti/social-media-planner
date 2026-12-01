@@ -7,9 +7,9 @@
     "shareKey": "15c55417c0e1beca",
     "status": "published",
     "title": "Welcome & Platform Overview",
-    "sha256": "d02dc793dd8142400b64bbfdc71f15a4d7b6aeb124d23de44994102a590cd8d7",
-    "dateModified": "2026-11-29T05:44:22+02:00",
-    "syncedAt": "2026-11-29T03:44:23.006710+00:00",
+    "sha256": "098370bfd49f4335cefa7259ad94c60f802b9c000a24ab598d9b78e7cd473dc5",
+    "dateModified": "2026-11-29T16:28:14+02:00",
+    "syncedAt": "2026-11-29T14:28:14.128074+00:00",
     "baseFile": ".qwiki-sync/base/getting-started__welcome-and-overview.md"
   },
   "quick-start-guide": {
@@ -20,9 +20,9 @@
     "shareKey": "28809d22ce697f9a",
     "status": "published",
     "title": "Quick Start Guide",
-    "sha256": "4d0bf3211b736277e84c4d436c798d16471b18e0b587add18e198811a7b38e8f",
-    "dateModified": "2026-11-29T05:44:23+02:00",
-    "syncedAt": "2026-11-29T03:44:23.397759+00:00",
+    "sha256": "4e397c16cb237697dbcb3c6229ec99144194f8bd85bd4f094520c20dd2ca3fd1",
+    "dateModified": "2026-11-29T16:28:19+02:00",
+    "syncedAt": "2026-11-29T14:28:19.527981+00:00",
     "baseFile": ".qwiki-sync/base/getting-started__quick-start-guide.md"
   },
   "drafts-and-calendar": {
@@ -34,8 +34,8 @@
     "status": "published",
     "title": "Drafts, Quick Ideas & Calendar",
     "sha256": "78fcce4868d5dd275bf7729fbce6c17eb3ce6724a35b9998858aa857f9d143e9",
-    "dateModified": "2026-11-29T05:44:23+02:00",
-    "syncedAt": "2026-11-29T03:44:23.810868+00:00",
+    "dateModified": "2026-11-29T16:28:24+02:00",
+    "syncedAt": "2026-11-29T14:28:24.937559+00:00",
     "baseFile": ".qwiki-sync/base/content-creation__drafts-and-calendar.md"
   },
   "post-composer-and-media": {
@@ -47,8 +47,8 @@
     "status": "published",
     "title": "Post Composer, Media & Live Preview",
     "sha256": "91b526189798c93b52883084d769c808c1284f0232978a9e1f5e52840af54908",
-    "dateModified": "2026-11-29T05:44:24+02:00",
-    "syncedAt": "2026-11-29T03:44:24.194136+00:00",
+    "dateModified": "2026-11-29T16:28:27+02:00",
+    "syncedAt": "2026-11-29T14:28:27.359677+00:00",
     "baseFile": ".qwiki-sync/base/content-creation__post-composer-and-media.md"
   },
   "ig-grid-and-queue-slots": {
@@ -60,8 +60,8 @@
     "status": "published",
     "title": "IG Grid Preview & Queue Slots",
     "sha256": "0eea9996a54b329a9f64e7f70ab75711273300f0b2d381f7eba4ba7eed8f2d0e",
-    "dateModified": "2026-11-29T05:44:24+02:00",
-    "syncedAt": "2026-11-29T03:44:24.588572+00:00",
+    "dateModified": "2026-11-29T16:28:32+02:00",
+    "syncedAt": "2026-11-29T14:28:32.762970+00:00",
     "baseFile": ".qwiki-sync/base/content-creation__ig-grid-and-queue-slots.md"
   },
   "connecting-channels": {
@@ -73,8 +73,8 @@
     "status": "published",
     "title": "Connecting Social Channels",
     "sha256": "aa1b2c57198d2eea8af93f9fbb8d5a30b6c6533a95f10835f89b700d770e3307",
-    "dateModified": "2026-11-29T05:44:24+02:00",
-    "syncedAt": "2026-11-29T03:44:24.983252+00:00",
+    "dateModified": "2026-11-29T16:28:38+02:00",
+    "syncedAt": "2026-11-29T14:28:38.154509+00:00",
     "baseFile": ".qwiki-sync/base/channels-and-approvals__connecting-channels.md"
   },
   "approvals-and-client-review": {
@@ -86,8 +86,8 @@
     "status": "published",
     "title": "Team Approvals & Client Review Links",
     "sha256": "41677d91b921e4474db1645262039d12df1b013e363b8b36e5de911f94c2dbb7",
-    "dateModified": "2026-11-29T05:44:25+02:00",
-    "syncedAt": "2026-11-29T03:44:25.399823+00:00",
+    "dateModified": "2026-11-29T16:28:43+02:00",
+    "syncedAt": "2026-11-29T14:28:43.560080+00:00",
     "baseFile": ".qwiki-sync/base/channels-and-approvals__approvals-and-client-review.md"
   },
   "analytics-and-reporting": {
@@ -99,8 +99,8 @@
     "status": "published",
     "title": "Analytics & Performance Reporting",
     "sha256": "08e8afd8ca0ace6329d63957819af09fa198e46ee00ea4f858db90650b52f0e3",
-    "dateModified": "2026-11-29T05:44:25+02:00",
-    "syncedAt": "2026-11-29T03:44:25.802519+00:00",
+    "dateModified": "2026-11-29T16:28:48+02:00",
+    "syncedAt": "2026-11-29T14:28:48.972143+00:00",
     "baseFile": ".qwiki-sync/base/analytics-and-admin__analytics-and-reporting.md"
   },
   "team-roles-and-users": {
@@ -111,9 +111,9 @@
     "shareKey": "5683a25efd210d5a",
     "status": "published",
     "title": "Team Roles & User Management",
-    "sha256": "d802941f4111b4c828cbf4b0e453d9daa23ad1db545737d7117f6fa15b43be33",
-    "dateModified": "2026-11-29T05:44:26+02:00",
-    "syncedAt": "2026-11-29T03:44:26.207799+00:00",
+    "sha256": "2ea7b6d109fa6aedeccf9f674f8601939696b3dbc0d1ec985d8f78de772e50ff",
+    "dateModified": "2026-11-29T16:28:54+02:00",
+    "syncedAt": "2026-11-29T14:28:54.377521+00:00",
     "baseFile": ".qwiki-sync/base/analytics-and-admin__team-roles-and-users.md"
   },
   "automation-and-webhooks": {
@@ -125,8 +125,8 @@
     "status": "published",
     "title": "Automation Tokens & Webhooks",
     "sha256": "59b401d31ca27175772ad6856c43169f2b7e01a93c24a04d49774adc7e1ab180",
-    "dateModified": "2026-11-29T05:44:26+02:00",
-    "syncedAt": "2026-11-29T03:44:26.590052+00:00",
+    "dateModified": "2026-11-29T16:28:59+02:00",
+    "syncedAt": "2026-11-29T14:28:59.780864+00:00",
     "baseFile": ".qwiki-sync/base/analytics-and-admin__automation-and-webhooks.md"
   },
   "frequently-asked-questions": {
@@ -137,9 +137,9 @@
     "shareKey": "95a3b4a3ab40ebdf",
     "status": "published",
     "title": "Frequently Asked Questions",
-    "sha256": "22e8fff9a268a99428d5a150d4ff3065997afa1cc4a22b903227e6e40ffc733c",
-    "dateModified": "2026-11-29T05:44:26+02:00",
-    "syncedAt": "2026-11-29T03:44:26.985964+00:00",
+    "sha256": "819c5c8e14dd01571b7c2ec02e28d124b50612c9eccf6e151867d7bc22eae87e",
+    "dateModified": "2026-11-29T16:29:05+02:00",
+    "syncedAt": "2026-11-29T14:29:05.185658+00:00",
     "baseFile": ".qwiki-sync/base/troubleshooting__frequently-asked-questions.md"
   },
   "publishing-and-media-troubleshooting": {
@@ -151,8 +151,8 @@
     "status": "published",
     "title": "Publishing, Media & Sync Troubleshooting",
     "sha256": "4312d0c5cf6282c04694ee3bf562078c05a02aa0df2801c3fd14ce4fffdf8556",
-    "dateModified": "2026-11-29T05:44:27+02:00",
-    "syncedAt": "2026-11-29T03:44:27.378547+00:00",
+    "dateModified": "2026-11-29T16:29:10+02:00",
+    "syncedAt": "2026-11-29T14:29:10.592729+00:00",
     "baseFile": ".qwiki-sync/base/troubleshooting__publishing-and-media-troubleshooting.md"
   }
 }

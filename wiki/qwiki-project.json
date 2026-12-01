@@ -1,7 +1,7 @@
 {
   "name": "Social Media Planner User Manual",
   "slug": "social-media-planner-manual",
-  "version": "1.0.0",
+  "version": "1.2.1",
   "doc_type_preset": "user-guide",
   "description": "User manual for Social Media Planner covering planning, scheduling, live previews, approvals, analytics, channel setup, and team administration.",
   "docs_dir": "docs",

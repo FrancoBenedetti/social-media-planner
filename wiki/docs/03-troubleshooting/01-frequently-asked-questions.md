@@ -8,12 +8,15 @@ Answers to common day-to-day questions about using Social Media Planner.
 Each workspace has its own timezone (shown in the badge next to the workspace dropdown in the top bar). All times you pick in the calendar, composer, and Queue Slots use that workspace's local timezone.
 
 **Can I manage multiple brands in one login?**
-Yes. Use the **Workspace Selector** dropdown in the top-left corner to switch between brands or client workspaces.
+Yes. Use the **Workspace Selector** dropdown in the top-left corner to switch between brands or client workspaces. Administrators can create, rename, change timezones for, or delete brands from the **Brands** page (`brands.php`).
 
-**Why don't I see the "+ New Post", "Channels", or "Users" buttons?**
+**Why don't I see the "+ New Post", "Channels", "Brands", or "Users" buttons?**
 Navigation options depend on your assigned role:
 - **Viewer** accounts are read-only and cannot create posts or manage channels.
-- **Users** and **Updates** are visible only to **Admin** accounts.
+- **Brands**, **Users**, and **Updates** are visible only to **Admin** accounts.
+
+**Does Social Media Planner support Dark Mode?**
+Yes. By default, the interface follows your operating system's light or dark appearance setting. You can toggle between Light and Dark mode at any time using the **🌙 / ☀️** button in the top-right bar (also available on the Sign In and Client Review pages). Your choice is saved in your browser and synced across open tabs.
 
 ## Planning & Approvals
 

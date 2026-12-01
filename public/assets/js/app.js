@@ -9,14 +9,18 @@ import {
 } from './timezone.js';
 
 const PLATFORM_LIMITS = {
-    instagram: { limit: 2200, handle: '@brand_ig', placeholder: 'Media Placeholder (1:1 / 4:5)' },
-    linkedin: { limit: 3000, handle: 'Brand Page · LinkedIn', placeholder: 'Media Placeholder (1.91:1)' },
-    x: { limit: 280, handle: '@brand_x', placeholder: 'Media Placeholder (16:9)' },
-    tiktok: { limit: 2200, handle: '@brand_tiktok', placeholder: 'Vertical Video / Cover (9:16)' },
-    bluesky: { limit: 300, handle: '@brand.bsky.social', placeholder: 'Media Placeholder (16:9)' },
-    mastodon: { limit: 500, handle: '@brand@mastodon.social', placeholder: 'Media Placeholder' },
-    discord: { limit: 2000, handle: '#announcements · Discord', placeholder: 'Embed Image' },
-    telegram: { limit: 4096, handle: '@channel · Telegram', placeholder: 'Photo / Message' },
+    instagram: { label: 'Instagram', limit: 2200, handle: '@brand_ig', placeholder: 'Media Placeholder (1:1 / 4:5)' },
+    facebook: { label: 'Facebook', limit: 63206, handle: 'Facebook Page', placeholder: 'Media Placeholder (1.91:1 / 4:5)' },
+    linkedin: { label: 'LinkedIn', limit: 3000, handle: 'Brand Page · LinkedIn', placeholder: 'Media Placeholder (1.91:1)' },
+    x: { label: 'X', limit: 280, handle: '@brand_x', placeholder: 'Media Placeholder (16:9)' },
+    tiktok: { label: 'TikTok', limit: 2200, handle: '@brand_tiktok', placeholder: 'Vertical Video / Cover (9:16)' },
+    youtube: { label: 'YouTube', limit: 5000, handle: 'YouTube Channel', placeholder: 'Video / Thumbnail (16:9)' },
+    pinterest: { label: 'Pinterest', limit: 500, handle: '@brand_pin', placeholder: 'Vertical Pin (2:3)' },
+    threads: { label: 'Threads', limit: 500, handle: '@brand_threads', placeholder: 'Media Placeholder' },
+    bluesky: { label: 'Bluesky', limit: 300, handle: '@brand.bsky.social', placeholder: 'Media Placeholder (16:9)' },
+    mastodon: { label: 'Mastodon', limit: 500, handle: '@brand@mastodon.social', placeholder: 'Media Placeholder' },
+    discord: { label: 'Discord', limit: 2000, handle: '#announcements · Discord', placeholder: 'Embed Image' },
+    telegram: { label: 'Telegram', limit: 4096, handle: '@channel · Telegram', placeholder: 'Photo / Message' },
 };
 
 const state = {
@@ -31,6 +35,7 @@ const state = {
     monthOffset: 0,
     activeView: 'calendar',
     previewPlatform: 'instagram',
+    previewChannelId: null,
     composerMedia: [],
 };
 
@@ -54,7 +59,10 @@ const els = {
     previewHandle: document.getElementById('preview-handle'),
     previewCharCount: document.getElementById('preview-char-count'),
     previewCard: document.getElementById('preview-card'),
+    previewTabs: document.getElementById('preview-tabs'),
+    previewEmpty: document.getElementById('preview-empty'),
     previewFirstComment: document.getElementById('preview-first-comment'),
+    processQueueBtn: document.getElementById('process-queue-btn'),
     mediaUploadInput: document.getElementById('media-upload-input'),
     composerMediaList: document.getElementById('composer-media-list'),
     previewImage: document.getElementById('preview-image'),
@@ -326,6 +334,98 @@ function renderIgGrid() {
     els.igGrid.replaceChildren(...tiles);
 }
 
+function getCheckedChannels() {
+    if (!els.channelList) return [];
+    const checkedIds = new Set(
+        Array.from(els.channelList.querySelectorAll('input[name="channel_ids"]:checked')).map((cb) => Number(cb.value))
+    );
+    return state.channels.filter((ch) => checkedIds.has(Number(ch.id)));
+}
+
+function syncPreviewTabs() {
+    const checked = getCheckedChannels();
+    if (!els.previewTabs) return;
+
+    if (checked.length === 0) {
+        els.previewTabs.replaceChildren();
+        if (els.previewCard) els.previewCard.hidden = true;
+        if (els.previewCharCount) els.previewCharCount.hidden = true;
+        if (els.previewEmpty) els.previewEmpty.hidden = false;
+        return;
+    }
+
+    if (els.previewCard) els.previewCard.hidden = false;
+    if (els.previewCharCount) els.previewCharCount.hidden = false;
+    if (els.previewEmpty) els.previewEmpty.hidden = true;
+
+    if (!checked.some((ch) => Number(ch.id) === Number(state.previewChannelId))) {
+        state.previewChannelId = Number(checked[0].id);
+    }
+
+    const platformCounts = {};
+    for (const ch of checked) {
+        platformCounts[ch.platform] = (platformCounts[ch.platform] || 0) + 1;
+    }
+
+    const tabs = checked.map((ch) => {
+        const cfg = PLATFORM_LIMITS[ch.platform] || { label: ch.platform };
+        const isSelected = Number(ch.id) === Number(state.previewChannelId);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.setAttribute('role', 'tab');
+        btn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+        btn.className = isSelected ? 'btn btn--ghost is-active' : 'btn btn--ghost';
+        btn.dataset.previewChannelId = String(ch.id);
+        btn.dataset.previewPlatform = ch.platform;
+        btn.textContent = platformCounts[ch.platform] > 1
+            ? `${cfg.label} (${ch.account_handle || ch.account_name})`
+            : cfg.label;
+        btn.addEventListener('click', () => {
+            state.previewChannelId = Number(ch.id);
+            state.previewPlatform = ch.platform;
+            syncPreviewTabs();
+            updatePlatformPreview();
+        });
+        return btn;
+    });
+
+    els.previewTabs.replaceChildren(...tabs);
+}
+
+function updatePlatformPreview() {
+    const checked = getCheckedChannels();
+    if (checked.length === 0) {
+        return;
+    }
+    const activeChannel = checked.find((ch) => Number(ch.id) === Number(state.previewChannelId)) || checked[0];
+    state.previewChannelId = Number(activeChannel.id);
+    state.previewPlatform = activeChannel.platform;
+
+    const fd = new FormData(els.form);
+    const caption = String(fd.get('base_caption') || '');
+    const hashtags = String(fd.get('hashtags') || '');
+    const firstComment = String(fd.get('first_comment') || '');
+    const cfg = PLATFORM_LIMITS[state.previewPlatform] || PLATFORM_LIMITS.instagram;
+
+    els.previewCard.className = `preview-card preview-card--${state.previewPlatform}`;
+    els.previewHandle.textContent = activeChannel.account_handle || activeChannel.account_name || cfg.handle;
+    els.previewMediaPlaceholder.textContent = cfg.placeholder;
+    els.previewCaption.textContent = caption || 'Your caption preview appears here...';
+    els.previewHashtags.textContent = hashtags;
+    els.previewFormat.textContent = String(fd.get('format_type') || 'feed');
+
+    const combinedLen = (caption + (hashtags ? ' ' + hashtags : '')).length;
+    els.previewCharCount.textContent = `${combinedLen} / ${cfg.limit}`;
+    els.previewCharCount.classList.toggle('badge--danger', combinedLen > cfg.limit);
+
+    if (firstComment && (state.previewPlatform === 'instagram' || state.previewPlatform === 'linkedin')) {
+        els.previewFirstComment.textContent = `First comment: ${firstComment}`;
+        els.previewFirstComment.hidden = false;
+    } else {
+        els.previewFirstComment.hidden = true;
+    }
+}
+
 function renderChannels() {
     const items = state.channels.map((ch) => {
         const label = document.createElement('label');
@@ -338,6 +438,8 @@ function renderChannels() {
         return label;
     });
     els.channelList.replaceChildren(...items);
+    syncPreviewTabs();
+    updatePlatformPreview();
 }
 
 function renderComposerMedia() {
@@ -456,14 +558,65 @@ function renderAll() {
     renderChannels();
 }
 
-async function loadWorkspace(workspaceId) {
+function updateQueueButton(dueCount = 0) {
+    if (!els.processQueueBtn) return;
+    const count = Number(dueCount || 0);
+    els.processQueueBtn.textContent = count > 0 ? `Process Queue (${count})` : 'Process Queue';
+}
+
+async function runQueue({ auto = false } = {}) {
+    if (!els.processQueueBtn) return;
+    if (auto && state.queueRunning) return;
+    state.queueRunning = true;
+    if (!auto) {
+        els.processQueueBtn.disabled = true;
+        els.processQueueBtn.textContent = 'Processing...';
+    }
+    try {
+        const res = await api.processQueue(auto);
+        const due = res.due_queue_count ?? 0;
+        if (res.summary && res.summary.claimed > 0) {
+            await loadWorkspace(state.activeWorkspaceId, { skipAutoQueue: true });
+        }
+        if (!auto && res.summary) {
+            const { claimed, published, retried, failed } = res.summary;
+            els.processQueueBtn.textContent = claimed === 0
+                ? 'Queue Empty'
+                : `Done: ${published} pub` + (retried ? `, ${retried} retry` : '') + (failed ? `, ${failed} fail` : '');
+            setTimeout(() => updateQueueButton(due), 2500);
+        } else {
+            updateQueueButton(due);
+        }
+    } catch (err) {
+        if (!auto) {
+            alert(`Queue processing failed: ${err.message}`);
+        }
+        updateQueueButton(0);
+    } finally {
+        state.queueRunning = false;
+        els.processQueueBtn.disabled = false;
+    }
+}
+
+async function loadWorkspace(workspaceId, { skipAutoQueue = false } = {}) {
+    const prevWorkspaceId = state.activeWorkspaceId;
     const data = await api.bootstrap(workspaceId);
     state.workspaces = data.workspaces;
     state.activeWorkspaceId = data.active_workspace_id;
     state.channels = data.channels;
     state.posts = data.posts;
     state.signatures = data.signatures || [];
+    updateQueueButton(data.due_queue_count ?? 0);
+    if (prevWorkspaceId !== null && Number(prevWorkspaceId) !== Number(state.activeWorkspaceId)) {
+        state.composerMedia = [];
+        renderComposerMedia();
+    }
     renderSignaturesSelect();
+
+    const channelsLink = document.querySelector('a[href^="channels.php"]');
+    if (channelsLink && state.activeWorkspaceId) {
+        channelsLink.href = `channels.php?workspace_id=${encodeURIComponent(state.activeWorkspaceId)}`;
+    }
 
     const activeWs = state.workspaces.find((w) => Number(w.id) === Number(state.activeWorkspaceId));
     state.timeZone = activeWs?.timezone || 'Africa/Johannesburg';
@@ -482,6 +635,9 @@ async function loadWorkspace(workspaceId) {
     renderAll();
     if (state.activeView === 'analytics') {
         await loadAnalytics(state.activeWorkspaceId);
+    }
+    if (!skipAutoQueue && els.processQueueBtn) {
+        runQueue({ auto: true }).catch(() => {});
     }
 }
 
@@ -508,10 +664,24 @@ function bindEvents() {
         });
     }
 
+    document.getElementById('open-composer-btn')?.addEventListener('click', () => {
+        syncPreviewTabs();
+        updatePlatformPreview();
+    });
+
+    els.channelList?.addEventListener('change', () => {
+        syncPreviewTabs();
+        updatePlatformPreview();
+    });
+
     attachDropZone(els.draftsTray, null);
 
     els.workspaceSelect.addEventListener('change', (e) => {
         loadWorkspace(Number(e.target.value));
+    });
+
+    els.processQueueBtn?.addEventListener('click', () => {
+        runQueue({ auto: false });
     });
 
     document.getElementById('prev-period-btn').addEventListener('click', () => {
@@ -549,41 +719,6 @@ function bindEvents() {
             renderCalendar();
         });
     });
-
-    document.querySelectorAll('[data-preview-platform]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-            document.querySelectorAll('[data-preview-platform]').forEach((b) => b.classList.remove('is-active'));
-            btn.classList.add('is-active');
-            state.previewPlatform = btn.dataset.previewPlatform;
-            updatePlatformPreview();
-        });
-    });
-
-    function updatePlatformPreview() {
-        const fd = new FormData(els.form);
-        const caption = String(fd.get('base_caption') || '');
-        const hashtags = String(fd.get('hashtags') || '');
-        const firstComment = String(fd.get('first_comment') || '');
-        const cfg = PLATFORM_LIMITS[state.previewPlatform] || PLATFORM_LIMITS.instagram;
-
-        els.previewCard.className = `preview-card preview-card--${state.previewPlatform}`;
-        els.previewHandle.textContent = cfg.handle;
-        els.previewMediaPlaceholder.textContent = cfg.placeholder;
-        els.previewCaption.textContent = caption || 'Your caption preview appears here...';
-        els.previewHashtags.textContent = hashtags;
-        els.previewFormat.textContent = String(fd.get('format_type') || 'feed');
-
-        const combinedLen = (caption + (hashtags ? ' ' + hashtags : '')).length;
-        els.previewCharCount.textContent = `${combinedLen} / ${cfg.limit}`;
-        els.previewCharCount.classList.toggle('badge--danger', combinedLen > cfg.limit);
-
-        if (firstComment && (state.previewPlatform === 'instagram' || state.previewPlatform === 'linkedin')) {
-            els.previewFirstComment.textContent = `First comment: ${firstComment}`;
-            els.previewFirstComment.hidden = false;
-        } else {
-            els.previewFirstComment.hidden = true;
-        }
-    }
 
     document.getElementById('close-reschedule-btn').addEventListener('click', () => {
         els.rescheduleDialog.close();
@@ -776,6 +911,7 @@ function bindEvents() {
         els.form.reset();
         state.composerMedia = [];
         renderComposerMedia();
+        renderChannels();
         els.dialog.close();
         await loadWorkspace(state.activeWorkspaceId);
     }

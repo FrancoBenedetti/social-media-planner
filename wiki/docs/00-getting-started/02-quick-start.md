@@ -16,7 +16,8 @@ Once signed in, look at the top navigation bar:
 - **View Switcher**: Toggle between **Calendar**, **IG Grid Preview**, and **Analytics**.
 - **+ New Post**: Opens the Post Composer modal to create a draft or scheduled post.
 - **Channels**: Manage connected social accounts, Queue Slots, API tokens, and webhooks (Creators, Editors, and Admins).
-- **Users** & **Updates** *(Admins only)*: Manage team accounts and check for application updates or database migrations.
+- **Brands**, **Users** & **Updates** *(Admins only)*: Create and manage brand workspaces and timezones, manage team accounts, and check for application updates or database migrations.
+- **Theme Toggle (`🌙` / `☀️`)**: Switch between Light and Dark mode, or follow your operating system's appearance setting. Your preference is saved per browser and synced across open tabs.
 
 ## 3. Capture Your First Idea
 

@@ -42,6 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $password = (string) ($_POST['password'] ?? '');
             $userRepo->create($name, $email, $password, 'admin');
             Auth::attemptLogin($pdo, $email, $password);
+            $_SESSION['last_auto_queue_at'] = 0;
             header('Location: index.php');
             exit;
         } catch (Throwable $e) {
@@ -51,6 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $email = (string) ($_POST['email'] ?? '');
         $password = (string) ($_POST['password'] ?? '');
         if (Auth::attemptLogin($pdo, $email, $password)) {
+            $_SESSION['last_auto_queue_at'] = 0;
             header('Location: index.php');
             exit;
         }

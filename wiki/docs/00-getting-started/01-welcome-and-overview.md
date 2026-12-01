@@ -31,7 +31,11 @@ flowchart LR
 
 ## Workspaces & Timezones
 
-Each brand or client lives in its own **Workspace** (for example, *Default Brand*). Your active workspace and its configured timezone are always visible in the top-left navigation bar so you know exactly when posts will go live.
+Each brand or client lives in its own **Workspace** (for example, *Default Brand*). Your active workspace and its configured timezone are always visible in the top-left navigation bar so you know exactly when posts will go live. Administrators can create, rename, change timezones for, or remove brands from the **Brands** page (`brands.php`).
 
 > [!NOTE]
 > All scheduled times are entered and displayed in your active workspace's local timezone and automatically converted to UTC for reliable background publishing.
+
+## Light & Dark Theme
+
+Social Media Planner supports both **Light** and **Dark** themes. By default, it follows your device's system preference, and you can switch modes anytime using the **🌙 / ☀️ theme toggle** in the top-right corner of the navigation bar.

@@ -5,14 +5,24 @@ function getCsrfToken() {
 }
 
 async function request(action, options = {}) {
+    const { query, headers: extraHeaders, ...fetchOptions } = options;
     const headers = {
         'Content-Type': 'application/json',
-        ...(options.method === 'POST' ? { 'X-CSRF-Token': getCsrfToken() } : {}),
-        ...(options.headers || {}),
+        ...(fetchOptions.method === 'POST' ? { 'X-CSRF-Token': getCsrfToken() } : {}),
+        ...(extraHeaders || {}),
     };
 
-    const res = await fetch(`${API_BASE}?action=${encodeURIComponent(action)}`, {
-        ...options,
+    const params = new URLSearchParams({ action });
+    if (query) {
+        for (const [key, val] of Object.entries(query)) {
+            if (val !== undefined && val !== null && val !== '') {
+                params.set(key, String(val));
+            }
+        }
+    }
+
+    const res = await fetch(`${API_BASE}?${params.toString()}`, {
+        ...fetchOptions,
         headers,
     });
 
@@ -30,7 +40,7 @@ async function request(action, options = {}) {
 
 export const api = {
     bootstrap: (workspaceId) =>
-        request(workspaceId ? `bootstrap&workspace_id=${workspaceId}` : 'bootstrap'),
+        request('bootstrap', workspaceId ? { query: { workspace_id: workspaceId } } : {}),
     createPost: (payload) =>
         request('posts.create', { method: 'POST', body: JSON.stringify(payload) }),
     reschedulePost: (payload) =>
@@ -111,6 +121,8 @@ export const api = {
     },
     syncAnalytics: (workspaceId) =>
         request('analytics.sync', { method: 'POST', body: JSON.stringify({ workspace_id: workspaceId }) }),
+    processQueue: (auto = false) =>
+        request('queue.process', { method: 'POST', body: JSON.stringify({ auto }) }),
     listWorkspaces: () => request('workspaces.list'),
     createWorkspace: (payload) =>
         request('workspaces.create', { method: 'POST', body: JSON.stringify(payload) }),

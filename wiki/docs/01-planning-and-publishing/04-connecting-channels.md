@@ -21,6 +21,8 @@ Social Media Planner supports native publishing for 7 platforms, plus planning-o
 
 ## How to Connect a Channel
 
+Channels are scoped to the currently selected Brand/Workspace (your active brand selection persists between the Planner and **Channels**, and you can also switch brands from the top bar on `channels.php`).
+
 1. Click **Channels** in the top navigation bar.
 2. In the **Connect Social Channel** panel, select the **Platform**.
 3. Enter a friendly **Account Name** (for example, `Acme Instagram`) and **Handle** (for example, `@acme`).

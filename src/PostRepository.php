@@ -160,6 +160,37 @@ final class PostRepository
     }
 
     /**
+     * Counts queued targets that are currently due for publishing.
+     */
+    public function countDueTargets(?int $workspaceId = null): int
+    {
+        if ($workspaceId !== null) {
+            $stmt = $this->pdo->prepare(
+                "SELECT COUNT(*)
+                 FROM post_targets pt
+                 INNER JOIN posts p ON p.id = pt.post_id
+                 WHERE p.workspace_id = :workspace_id
+                   AND pt.publish_status = 'queued'
+                   AND pt.scheduled_at IS NOT NULL
+                   AND pt.scheduled_at <= UTC_TIMESTAMP()
+                   AND (pt.locked_at IS NULL OR pt.locked_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 MINUTE))"
+            );
+            $stmt->execute(['workspace_id' => $workspaceId]);
+            return (int) $stmt->fetchColumn();
+        }
+
+        $stmt = $this->pdo->query(
+            "SELECT COUNT(*)
+             FROM post_targets
+             WHERE publish_status = 'queued'
+               AND scheduled_at IS NOT NULL
+               AND scheduled_at <= UTC_TIMESTAMP()
+               AND (locked_at IS NULL OR locked_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 MINUTE))"
+        );
+        return (int) $stmt->fetchColumn();
+    }
+
+    /**
      * Atomically claims due queued targets so overlapping cron runs never double-publish.
      */
     public function claimDueTargets(string $workerId, int $limit = 10): array

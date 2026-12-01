@@ -42,6 +42,7 @@ $defaultTz = 'Africa/Johannesburg';
             <a href="index.php" class="btn btn--ghost">&larr; Back to Planner</a>
         </div>
         <div class="topbar__actions">
+            <a href="https://home.qwiki.wiki/planner/" target="_blank" rel="noopener noreferrer" class="btn btn--ghost" title="Open User Manual">Manual</a>
             <span class="badge"><?= htmlspecialchars($currentUser['name'], ENT_QUOTES, 'UTF-8') ?> (<?= htmlspecialchars($currentUser['role'], ENT_QUOTES, 'UTF-8') ?>)</span>
             <button type="button" id="theme-toggle-btn" class="btn btn--ghost theme-toggle" aria-label="Toggle color theme" title="Toggle color theme">
                 <span class="theme-toggle__to-dark" aria-hidden="true">🌙</span>

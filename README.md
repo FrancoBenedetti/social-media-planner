@@ -2,7 +2,7 @@
 
 A lightweight, zero-framework social media planning, scheduling, and preview application built with **PHP 8.3+**, **Vanilla ES6+ JavaScript**, and **MariaDB 10.11+**. Designed for maintainability, local MariaDB development, and initial deployment on **Xneelo.co.za Volume Plan** shared hosting.
 
-See [DESIGN.md](DESIGN.md) for the full product specification, database schema, and architecture.
+See [DESIGN.md](DESIGN.md) for the full product specification, database schema, and architecture, or browse the [User Manual Wiki](https://home.qwiki.wiki/planner/).
 
 ---
 

@@ -25,9 +25,19 @@ $slotService = new QueueSlotService($pdo);
 $tokenRepo = new ApiTokenRepository($pdo);
 $webhookDispatcher = new WebhookDispatcher($pdo);
 $workspaces = $workspaceRepo->listWorkspaces();
-$workspaceId = isset($_GET['workspace_id'])
-    ? (int) $_GET['workspace_id']
-    : (int) ($workspaces[0]['id'] ?? 1);
+$validWorkspaceIds = array_map(static fn(array $w): int => (int) $w['id'], $workspaces);
+$requestedWorkspaceId = isset($_GET['workspace_id']) ? (int) $_GET['workspace_id'] : 0;
+$sessionWorkspaceId = isset($_SESSION['active_workspace_id']) ? (int) $_SESSION['active_workspace_id'] : 0;
+
+if ($requestedWorkspaceId > 0 && in_array($requestedWorkspaceId, $validWorkspaceIds, true)) {
+    $workspaceId = $requestedWorkspaceId;
+    $_SESSION['active_workspace_id'] = $workspaceId;
+} elseif ($sessionWorkspaceId > 0 && in_array($sessionWorkspaceId, $validWorkspaceIds, true)) {
+    $workspaceId = $sessionWorkspaceId;
+} else {
+    $workspaceId = (int) ($workspaces[0]['id'] ?? 1);
+    $_SESSION['active_workspace_id'] = $workspaceId;
+}
 
 $message = '';
 $error = '';
@@ -113,9 +123,17 @@ $csrf = Auth::csrfToken();
     <header class="topbar">
         <div class="topbar__brand">
             <strong>Connected Channels</strong>
+            <select aria-label="Active Brand" onchange="window.location='channels.php?workspace_id='+encodeURIComponent(this.value)">
+                <?php foreach ($workspaces as $ws): ?>
+                    <option value="<?= (int) $ws['id'] ?>"<?= (int) $ws['id'] === $workspaceId ? ' selected' : '' ?>>
+                        <?= htmlspecialchars($ws['name'], ENT_QUOTES, 'UTF-8') ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
             <a href="index.php" class="btn btn--ghost">&larr; Back to Planner</a>
         </div>
         <div class="topbar__actions">
+            <a href="https://home.qwiki.wiki/planner/" target="_blank" rel="noopener noreferrer" class="btn btn--ghost" title="Open User Manual">Manual</a>
             <span class="badge"><?= htmlspecialchars($currentUser['name'], ENT_QUOTES, 'UTF-8') ?> (<?= htmlspecialchars($currentUser['role'], ENT_QUOTES, 'UTF-8') ?>)</span>
             <button type="button" id="theme-toggle-btn" class="btn btn--ghost theme-toggle" aria-label="Toggle color theme" title="Toggle color theme">
                 <span class="theme-toggle__to-dark" aria-hidden="true">🌙</span>

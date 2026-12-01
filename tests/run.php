@@ -771,6 +771,29 @@ try {
         $afterDelete = array_values(array_filter($repo->listWorkspaces(), static fn (array $w): bool => (int) $w['id'] === $newId));
         assertSame(0, count($afterDelete));
     });
+
+    test('PostRepository::countDueTargets counts due targets and clears after SchedulerService::runOnce', function () use ($pdo, $testWorkspaceId, $testChannelId, $createdUserId): void {
+        $posts = new PostRepository($pdo);
+        $beforeWs = $posts->countDueTargets($testWorkspaceId);
+        $postId = $posts->create([
+            'workspace_id' => $testWorkspaceId,
+            'author_id' => $createdUserId,
+            'title' => 'Due Queue Count Test',
+            'base_caption' => 'Testing countDueTargets',
+            'status' => 'scheduled',
+            'scheduled_at' => gmdate('Y-m-d H:i:s', time() - 60),
+            'channel_ids' => [$testChannelId],
+        ]);
+        assertSame($beforeWs + 1, $posts->countDueTargets($testWorkspaceId));
+        assertTrue($posts->countDueTargets() >= 1);
+
+        $scheduler = new SchedulerService($posts);
+        $summary = $scheduler->runOnce(10);
+        assertTrue($summary['published'] >= 1);
+        assertSame(0, $posts->countDueTargets($testWorkspaceId));
+
+        $posts->delete($postId);
+    });
 } finally {
     // Cleanup test workspace & test user
     $pdo->prepare('DELETE FROM workspaces WHERE id = :id')->execute(['id' => $testWorkspaceId]);

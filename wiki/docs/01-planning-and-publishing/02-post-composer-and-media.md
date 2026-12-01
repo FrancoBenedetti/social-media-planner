@@ -30,4 +30,4 @@ You can attach images and videos directly in the composer:
 
 ## Live Platform Preview
 
-Switch between **Instagram**, **LinkedIn**, **X**, and **TikTok** tabs above the preview card to check how your media, caption, hashtags, and first comment look and fit within each platform's character limits before scheduling.
+The **Live Preview** panel on the right automatically displays tabs only for the **Target Channels** you have ticked, showing each channel's handle/account name, media aspect-ratio placeholder, caption, hashtags, first comment, and character limit. If all channels are unticked, the preview card is hidden until at least one target channel is selected.

@@ -11,6 +11,7 @@ use App\MetricsRepository;
 use App\MetricsSyncService;
 use App\PostRepository;
 use App\QueueSlotService;
+use App\SchedulerService;
 use App\SignatureRepository;
 use App\UserRepository;
 use App\WebhookDispatcher;
@@ -51,10 +52,24 @@ try {
 
     if ($method === 'GET' && $action === 'bootstrap') {
         $workspaces = $workspaceRepo->listWorkspaces();
-        $workspaceId = isset($_GET['workspace_id'])
-            ? (int) $_GET['workspace_id']
-            : (int) ($currentUser['token_workspace_id'] ?? ($workspaces[0]['id'] ?? 1));
-        $enforceTokenWorkspace($workspaceId);
+        $validIds = array_map(static fn(array $w): int => (int) $w['id'], $workspaces);
+        $requestedId = isset($_GET['workspace_id']) ? (int) $_GET['workspace_id'] : 0;
+
+        if (($currentUser['auth_mode'] ?? '') === 'bearer' && isset($currentUser['token_workspace_id'])) {
+            $workspaceId = $requestedId > 0 ? $requestedId : (int) $currentUser['token_workspace_id'];
+            $enforceTokenWorkspace($workspaceId);
+        } else {
+            $sessionId = isset($_SESSION['active_workspace_id']) ? (int) $_SESSION['active_workspace_id'] : 0;
+            if ($requestedId > 0 && in_array($requestedId, $validIds, true)) {
+                $workspaceId = $requestedId;
+                $_SESSION['active_workspace_id'] = $workspaceId;
+            } elseif ($sessionId > 0 && in_array($sessionId, $validIds, true)) {
+                $workspaceId = $sessionId;
+            } else {
+                $workspaceId = (int) ($workspaces[0]['id'] ?? 1);
+                $_SESSION['active_workspace_id'] = $workspaceId;
+            }
+        }
 
         echo json_encode([
             'current_user' => $currentUser,
@@ -63,6 +78,7 @@ try {
             'channels' => $workspaceRepo->listChannels($workspaceId),
             'posts' => $postRepo->listByWorkspace($workspaceId),
             'signatures' => (new SignatureRepository($pdo))->listByWorkspace($workspaceId),
+            'due_queue_count' => $postRepo->countDueTargets(),
         ], JSON_THROW_ON_ERROR);
         exit;
     }
@@ -446,6 +462,37 @@ try {
                 $sync = new MetricsSyncService($pdo, (string) ($config['app']['key'] ?? ''));
                 $result = $sync->syncWorkspace($workspaceId);
                 echo json_encode(['ok' => true, 'sync' => $result], JSON_THROW_ON_ERROR);
+                exit;
+            }
+
+            if ($action === 'queue.process') {
+                $isAuto = !empty($payload['auto']);
+                $lastAuto = isset($_SESSION['last_auto_queue_at']) ? (int) $_SESSION['last_auto_queue_at'] : 0;
+                if ($isAuto && $lastAuto > 0 && (time() - $lastAuto) < 30) {
+                    echo json_encode([
+                        'ok' => true,
+                        'throttled' => true,
+                        'summary' => null,
+                        'due_queue_count' => $postRepo->countDueTargets(),
+                    ], JSON_THROW_ON_ERROR);
+                    exit;
+                }
+                if (session_status() === PHP_SESSION_ACTIVE) {
+                    $_SESSION['last_auto_queue_at'] = time();
+                }
+                $scheduler = new SchedulerService(
+                    $postRepo,
+                    (string) ($config['app']['key'] ?? ''),
+                    (string) ($config['app']['url'] ?? ''),
+                    $pdo
+                );
+                $summary = $scheduler->runOnce(10);
+                echo json_encode([
+                    'ok' => true,
+                    'throttled' => false,
+                    'summary' => $summary,
+                    'due_queue_count' => $postRepo->countDueTargets(),
+                ], JSON_THROW_ON_ERROR);
                 exit;
             }
 
