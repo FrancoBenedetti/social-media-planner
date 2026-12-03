@@ -102,6 +102,13 @@ $tokens = $tokenRepo->listByWorkspace($workspaceId);
 $webhooks = $webhookDispatcher->listByWorkspace($workspaceId);
 $dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 $csrf = Auth::csrfToken();
+$validTabs = ['channels', 'slots', 'automation'];
+$requestedTab = (string) ($_POST['tab'] ?? $_GET['tab'] ?? 'channels');
+$activeTab = in_array($requestedTab, $validTabs, true) ? $requestedTab : 'channels';
+$appVersion = (string) ($config['app']['version'] ?? '1');
+$cssVer = @filemtime(__DIR__ . '/assets/css/app.css') ?: $appVersion;
+$themeJsVer = @filemtime(__DIR__ . '/assets/js/theme.js') ?: $appVersion;
+$channelsJsVer = @filemtime(__DIR__ . '/assets/js/channels.js') ?: $appVersion;
 ?><!DOCTYPE html>
 <html lang="en">
 <head>
@@ -115,15 +122,30 @@ $csrf = Auth::csrfToken();
             if (s === 'light' || s === 'dark') {
                 document.querySelector('meta[name="color-scheme"]').content = s;
             }
+            const rawHints = localStorage.getItem('smp:dismissed-hints');
+            if (rawHints) {
+                const ids = JSON.parse(rawHints);
+                if (Array.isArray(ids) && ids.length > 0) {
+                    const rules = ids
+                        .filter((id) => typeof id === 'string' && /^[a-z0-9:-]+$/.test(id))
+                        .map((id) => '.section-hint[data-hint-id="' + id + '"]{display:none!important}');
+                    if (rules.length > 0) {
+                        const style = document.createElement('style');
+                        style.id = 'pre-dismiss-hints';
+                        style.textContent = rules.join('');
+                        document.head.appendChild(style);
+                    }
+                }
+            }
         } catch (e) {}
     </script>
-    <link rel="stylesheet" href="assets/css/app.css">
+    <link rel="stylesheet" href="assets/css/app.css?v=<?= htmlspecialchars((string) $cssVer, ENT_QUOTES, 'UTF-8') ?>">
 </head>
 <body>
     <header class="topbar">
         <div class="topbar__brand">
             <strong>Connected Channels</strong>
-            <select aria-label="Active Brand" onchange="window.location='channels.php?workspace_id='+encodeURIComponent(this.value)">
+            <select id="workspace-select" aria-label="Active Brand" data-active-tab="<?= htmlspecialchars($activeTab, ENT_QUOTES, 'UTF-8') ?>">
                 <?php foreach ($workspaces as $ws): ?>
                     <option value="<?= (int) $ws['id'] ?>"<?= (int) $ws['id'] === $workspaceId ? ' selected' : '' ?>>
                         <?= htmlspecialchars($ws['name'], ENT_QUOTES, 'UTF-8') ?>
@@ -146,20 +168,64 @@ $csrf = Auth::csrfToken();
         </div>
     </header>
 
-    <main class="main-stage channels-layout">
-        <section class="panel">
-            <h2 id="connect-channel-heading">Connect Social Channel</h2>
-            <?php if ($message !== ''): ?>
-                <p class="alert-success" role="status"><?= htmlspecialchars($message, ENT_QUOTES, 'UTF-8') ?></p>
-            <?php endif; ?>
-            <?php if ($error !== ''): ?>
-                <p class="alert-error" role="alert"><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></p>
-            <?php endif; ?>
+    <main class="main-stage channels-shell">
+        <?php if ($message !== ''): ?>
+            <p class="alert-success" role="status"><?= htmlspecialchars($message, ENT_QUOTES, 'UTF-8') ?></p>
+        <?php endif; ?>
+        <?php if ($error !== ''): ?>
+            <p class="alert-error" role="alert"><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></p>
+        <?php endif; ?>
 
-            <form method="post" action="channels.php?workspace_id=<?= $workspaceId ?>" class="composer-fields" aria-labelledby="connect-channel-heading">
-                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
-                <input type="hidden" name="action" value="connect">
-                <input type="hidden" name="workspace_id" value="<?= $workspaceId ?>">
+        <div class="view-toggle page-tabs" role="tablist" aria-label="Channel management sections">
+            <button type="button"
+                    role="tab"
+                    id="tab-channels"
+                    class="btn btn--ghost<?= $activeTab === 'channels' ? ' is-active' : '' ?>"
+                    aria-selected="<?= $activeTab === 'channels' ? 'true' : 'false' ?>"
+                    aria-controls="panel-channels"
+                    tabindex="<?= $activeTab === 'channels' ? '0' : '-1' ?>"
+                    data-tab="channels">
+                Channels <span class="badge"><?= count($channels) ?></span>
+            </button>
+            <button type="button"
+                    role="tab"
+                    id="tab-slots"
+                    class="btn btn--ghost<?= $activeTab === 'slots' ? ' is-active' : '' ?>"
+                    aria-selected="<?= $activeTab === 'slots' ? 'true' : 'false' ?>"
+                    aria-controls="panel-slots"
+                    tabindex="<?= $activeTab === 'slots' ? '0' : '-1' ?>"
+                    data-tab="slots">
+                Queue Slots
+            </button>
+            <button type="button"
+                    role="tab"
+                    id="tab-automation"
+                    class="btn btn--ghost<?= $activeTab === 'automation' ? ' is-active' : '' ?>"
+                    aria-selected="<?= $activeTab === 'automation' ? 'true' : 'false' ?>"
+                    aria-controls="panel-automation"
+                    tabindex="<?= $activeTab === 'automation' ? '0' : '-1' ?>"
+                    data-tab="automation">
+                API &amp; Webhooks
+            </button>
+        </div>
+
+        <div role="tabpanel" id="panel-channels" aria-labelledby="tab-channels" data-tab-panel="channels"<?= $activeTab !== 'channels' ? ' hidden' : '' ?>>
+            <div class="channels-layout">
+                <section class="panel">
+                    <div class="panel__header">
+                        <h2 id="connect-channel-heading">Connect Social Channel</h2>
+                        <button type="button" class="btn btn--ghost hint-restore-btn" data-hint-restore="channels:connect" aria-label="Show hint for Connect Social Channel" title="Show hint" hidden>?</button>
+                    </div>
+                    <aside class="section-hint" data-hint-id="channels:connect" role="note">
+                        <p class="section-hint__text">Connect a social account for the active brand. Leave the OAuth token blank to create a planning-only channel.</p>
+                        <button type="button" class="section-hint__dismiss" data-hint-dismiss="channels:connect" aria-label="Dismiss hint" title="Dismiss hint">&times;</button>
+                    </aside>
+
+                    <form method="post" action="channels.php?workspace_id=<?= $workspaceId ?>&amp;tab=channels" class="composer-fields" aria-labelledby="connect-channel-heading">
+                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
+                        <input type="hidden" name="action" value="connect">
+                        <input type="hidden" name="workspace_id" value="<?= $workspaceId ?>">
+                        <input type="hidden" name="tab" value="channels">
 
                 <label class="field">
                     <span>Platform</span>
@@ -195,7 +261,14 @@ $csrf = Auth::csrfToken();
         </section>
 
         <section class="panel">
-            <h2>Workspace Channels</h2>
+            <div class="panel__header">
+                <h2>Workspace Channels</h2>
+                <button type="button" class="btn btn--ghost hint-restore-btn" data-hint-restore="channels:list" aria-label="Show hint for Workspace Channels" title="Show hint" hidden>?</button>
+            </div>
+            <aside class="section-hint" data-hint-id="channels:list" role="note">
+                <p class="section-hint__text">Disconnecting a channel stops new publishes and clears its encrypted token without deleting past posts.</p>
+                <button type="button" class="section-hint__dismiss" data-hint-dismiss="channels:list" aria-label="Dismiss hint" title="Dismiss hint">&times;</button>
+            </aside>
             <div class="table-wrap">
                 <table class="data-table">
                     <thead>
@@ -216,10 +289,11 @@ $csrf = Auth::csrfToken();
                                 <td><span class="badge"><?= htmlspecialchars($ch['status'], ENT_QUOTES, 'UTF-8') ?></span></td>
                                 <td>
                                     <?php if ($ch['status'] === 'connected'): ?>
-                                        <form method="post" action="channels.php?workspace_id=<?= $workspaceId ?>">
+                                        <form method="post" action="channels.php?workspace_id=<?= $workspaceId ?>&amp;tab=channels">
                                             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
                                             <input type="hidden" name="action" value="disconnect">
                                             <input type="hidden" name="channel_id" value="<?= (int) $ch['id'] ?>">
+                                            <input type="hidden" name="tab" value="channels">
                                             <button type="submit" class="btn btn--ghost">Disconnect</button>
                                         </form>
                                     <?php else: ?>
@@ -232,16 +306,29 @@ $csrf = Auth::csrfToken();
                 </table>
             </div>
         </section>
+            </div>
+        </div>
 
-        <section class="panel panel--full">
-            <h2 id="queue-slots-heading">Channel Queue Slots</h2>
-            <p class="sidebar__hint">Define recurring weekly slots so "Add to Next Queue Slot" schedules posts automatically.</p>
-            <form method="post" action="channels.php?workspace_id=<?= $workspaceId ?>" class="inline-form" aria-labelledby="queue-slots-heading">
+        <div role="tabpanel" id="panel-slots" aria-labelledby="tab-slots" data-tab-panel="slots"<?= $activeTab !== 'slots' ? ' hidden' : '' ?>>
+        <section class="panel">
+            <div class="panel__header">
+                <h2 id="queue-slots-heading">Channel Queue Slots</h2>
+                <button type="button" class="btn btn--ghost hint-restore-btn" data-hint-restore="channels:slots" aria-label="Show hint for Channel Queue Slots" title="Show hint" hidden>?</button>
+            </div>
+            <aside class="section-hint" data-hint-id="channels:slots" role="note">
+                <p class="section-hint__text">Define recurring weekly slots in this brand's timezone so "Next Slot" in the composer schedules posts automatically.</p>
+                <button type="button" class="section-hint__dismiss" data-hint-dismiss="channels:slots" aria-label="Dismiss hint" title="Dismiss hint">&times;</button>
+            </aside>
+            <?php if ($channels === []): ?>
+                <p class="sidebar__hint">Connect at least one channel in the <strong>Channels</strong> tab before adding queue slots.</p>
+            <?php endif; ?>
+            <form method="post" action="channels.php?workspace_id=<?= $workspaceId ?>&amp;tab=slots" class="inline-form" aria-labelledby="queue-slots-heading">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
                 <input type="hidden" name="action" value="add_slot">
+                <input type="hidden" name="tab" value="slots">
                 <label class="field">
                     <span>Channel</span>
-                    <select name="channel_id" required>
+                    <select name="channel_id" required<?= $channels === [] ? ' disabled' : '' ?>>
                         <?php foreach ($channels as $ch): ?>
                             <option value="<?= (int) $ch['id'] ?>"><?= htmlspecialchars($ch['account_name'] . ' (' . ucfirst((string) $ch['platform']) . ')', ENT_QUOTES, 'UTF-8') ?></option>
                         <?php endforeach; ?>
@@ -249,7 +336,7 @@ $csrf = Auth::csrfToken();
                 </label>
                 <label class="field field--compact">
                     <span>Day</span>
-                    <select name="day_of_week">
+                    <select name="day_of_week"<?= $channels === [] ? ' disabled' : '' ?>>
                         <?php foreach ($dayNames as $idx => $dName): ?>
                             <option value="<?= $idx ?>"><?= $dName ?></option>
                         <?php endforeach; ?>
@@ -257,9 +344,9 @@ $csrf = Auth::csrfToken();
                 </label>
                 <label class="field field--compact">
                     <span>Time (local)</span>
-                    <input type="time" name="time_local" value="09:00" required>
+                    <input type="time" name="time_local" value="09:00" required<?= $channels === [] ? ' disabled' : '' ?>>
                 </label>
-                <button type="submit" class="btn btn--primary">Add Slot</button>
+                <button type="submit" class="btn btn--primary"<?= $channels === [] ? ' disabled' : '' ?>>Add Slot</button>
             </form>
             <div class="table-wrap">
                 <table class="data-table">
@@ -285,15 +372,26 @@ $csrf = Auth::csrfToken();
                 </table>
             </div>
         </section>
+        </div>
 
-        <section class="panel panel--full">
-            <h2 id="api-tokens-heading">Bearer API Tokens (Automation &amp; AI Agents)</h2>
+        <div role="tabpanel" id="panel-automation" aria-labelledby="tab-automation" data-tab-panel="automation"<?= $activeTab !== 'automation' ? ' hidden' : '' ?>>
+            <div class="channels-stack">
+        <section class="panel">
+            <div class="panel__header">
+                <h2 id="api-tokens-heading">Bearer API Tokens (Automation &amp; AI Agents)</h2>
+                <button type="button" class="btn btn--ghost hint-restore-btn" data-hint-restore="channels:tokens" aria-label="Show hint for Bearer API Tokens" title="Show hint" hidden>?</button>
+            </div>
+            <aside class="section-hint" data-hint-id="channels:tokens" role="note">
+                <p class="section-hint__text">Use Bearer tokens in the <code>Authorization: Bearer &lt;token&gt;</code> header to call <code>api.php</code> from n8n, scripts, or AI agents. Plaintext tokens are shown once upon creation.</p>
+                <button type="button" class="section-hint__dismiss" data-hint-dismiss="channels:tokens" aria-label="Dismiss hint" title="Dismiss hint">&times;</button>
+            </aside>
             <?php if ($newTokenPlaintext !== null): ?>
                 <p class="alert-success" role="status">New Token: <code><?= htmlspecialchars($newTokenPlaintext, ENT_QUOTES, 'UTF-8') ?></code></p>
             <?php endif; ?>
-            <form method="post" action="channels.php?workspace_id=<?= $workspaceId ?>" class="inline-form" aria-labelledby="api-tokens-heading">
+            <form method="post" action="channels.php?workspace_id=<?= $workspaceId ?>&amp;tab=automation" class="inline-form" aria-labelledby="api-tokens-heading">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
                 <input type="hidden" name="action" value="create_token">
+                <input type="hidden" name="tab" value="automation">
                 <label class="field">
                     <span>Token Name</span>
                     <input type="text" name="token_name" required placeholder="e.g. Claude / n8n Agent">
@@ -310,10 +408,11 @@ $csrf = Auth::csrfToken();
                                 <td><?= htmlspecialchars($tok['user_name'], ENT_QUOTES, 'UTF-8') ?></td>
                                 <td><?= htmlspecialchars((string) ($tok['last_used_at'] ?? 'Never'), ENT_QUOTES, 'UTF-8') ?></td>
                                 <td>
-                                    <form method="post" action="channels.php?workspace_id=<?= $workspaceId ?>">
+                                    <form method="post" action="channels.php?workspace_id=<?= $workspaceId ?>&amp;tab=automation">
                                         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
                                         <input type="hidden" name="action" value="revoke_token">
                                         <input type="hidden" name="token_id" value="<?= (int) $tok['id'] ?>">
+                                        <input type="hidden" name="tab" value="automation">
                                         <button type="submit" class="btn btn--ghost">Revoke</button>
                                     </form>
                                 </td>
@@ -324,11 +423,19 @@ $csrf = Auth::csrfToken();
             </div>
         </section>
 
-        <section class="panel panel--full">
-            <h2 id="webhooks-heading">Outgoing Webhooks</h2>
-            <form method="post" action="channels.php?workspace_id=<?= $workspaceId ?>" class="inline-form" aria-labelledby="webhooks-heading">
+        <section class="panel">
+            <div class="panel__header">
+                <h2 id="webhooks-heading">Outgoing Webhooks</h2>
+                <button type="button" class="btn btn--ghost hint-restore-btn" data-hint-restore="channels:webhooks" aria-label="Show hint for Outgoing Webhooks" title="Show hint" hidden>?</button>
+            </div>
+            <aside class="section-hint" data-hint-id="channels:webhooks" role="note">
+                <p class="section-hint__text">Receive real-time HTTPS POST notifications when posts change state. Add an optional HMAC secret to verify <code>HMAC-SHA256</code> signatures on your server.</p>
+                <button type="button" class="section-hint__dismiss" data-hint-dismiss="channels:webhooks" aria-label="Dismiss hint" title="Dismiss hint">&times;</button>
+            </aside>
+            <form method="post" action="channels.php?workspace_id=<?= $workspaceId ?>&amp;tab=automation" class="inline-form" aria-labelledby="webhooks-heading">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
                 <input type="hidden" name="action" value="create_webhook">
+                <input type="hidden" name="tab" value="automation">
                 <label class="field">
                     <span>Endpoint URL</span>
                     <input type="url" name="webhook_url" required placeholder="https://example.com/webhook" autocorrect="off" autocapitalize="none" spellcheck="false">
@@ -352,10 +459,11 @@ $csrf = Auth::csrfToken();
                                 <td><?= htmlspecialchars($wh['url'], ENT_QUOTES, 'UTF-8') ?></td>
                                 <td><?= htmlspecialchars($wh['events'], ENT_QUOTES, 'UTF-8') ?></td>
                                 <td>
-                                    <form method="post" action="channels.php?workspace_id=<?= $workspaceId ?>">
+                                    <form method="post" action="channels.php?workspace_id=<?= $workspaceId ?>&amp;tab=automation">
                                         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
                                         <input type="hidden" name="action" value="delete_webhook">
                                         <input type="hidden" name="webhook_id" value="<?= (int) $wh['id'] ?>">
+                                        <input type="hidden" name="tab" value="automation">
                                         <button type="submit" class="btn btn--ghost">Delete</button>
                                     </form>
                                 </td>
@@ -365,7 +473,10 @@ $csrf = Auth::csrfToken();
                 </table>
             </div>
         </section>
+            </div>
+        </div>
     </main>
-    <script type="module" src="assets/js/theme.js"></script>
+    <script type="module" src="assets/js/theme.js?v=<?= htmlspecialchars((string) $themeJsVer, ENT_QUOTES, 'UTF-8') ?>"></script>
+    <script type="module" src="assets/js/channels.js?v=<?= htmlspecialchars((string) $channelsJsVer, ENT_QUOTES, 'UTF-8') ?>"></script>
 </body>
 </html>

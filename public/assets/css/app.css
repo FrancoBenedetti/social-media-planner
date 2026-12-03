@@ -1,8 +1,10 @@
 :root {
-    --bg-light: #f6f7fb;
-    --bg-dark: #0b0f19;
+    --bg-light: #edf0f7;
+    --bg-dark: #070b14;
     --surface-light: #ffffff;
     --surface-dark: #111827;
+    --surface-input-light: #ffffff;
+    --surface-input-dark: #0f172a;
     --surface-subtle-light: #f8fafc;
     --surface-subtle-dark: #161f31;
     --surface-muted-light: #f3f5f9;
@@ -29,6 +31,12 @@
     --surface-hover-alpha-dark: rgba(255, 255, 255, 0.08);
     --border-light: #e2e5ef;
     --border-dark: #263145;
+    --panel-border-light: #d5dbe8;
+    --panel-border-dark: #2e3b52;
+    --hint-bg-light: #eff6ff;
+    --hint-bg-dark: #132038;
+    --hint-border-light: #bfdbfe;
+    --hint-border-dark: #27416b;
     --grid-line-light: #cbd5e1;
     --grid-line-dark: #2a3548;
     --text-light: #171923;
@@ -86,6 +94,7 @@
 
     --bg: var(--bg-light);
     --surface: var(--surface-light);
+    --surface-input: var(--surface-input-light);
     --surface-subtle: var(--surface-subtle-light);
     --surface-muted: var(--surface-muted-light);
     --surface-hover: var(--surface-hover-light);
@@ -99,6 +108,9 @@
     --surface-overlay: var(--surface-overlay-light);
     --surface-hover-alpha: var(--surface-hover-alpha-light);
     --border: var(--border-light);
+    --panel-border: var(--panel-border-light);
+    --hint-bg: var(--hint-bg-light);
+    --hint-border: var(--hint-border-light);
     --grid-line: var(--grid-line-light);
     --text: var(--text-light);
     --muted: var(--muted-light);
@@ -137,6 +149,7 @@
     :root {
         --bg: var(--bg-dark);
         --surface: var(--surface-dark);
+        --surface-input: var(--surface-input-dark);
         --surface-subtle: var(--surface-subtle-dark);
         --surface-muted: var(--surface-muted-dark);
         --surface-hover: var(--surface-hover-dark);
@@ -150,6 +163,9 @@
         --surface-overlay: var(--surface-overlay-dark);
         --surface-hover-alpha: var(--surface-hover-alpha-dark);
         --border: var(--border-dark);
+        --panel-border: var(--panel-border-dark);
+        --hint-bg: var(--hint-bg-dark);
+        --hint-border: var(--hint-border-dark);
         --grid-line: var(--grid-line-dark);
         --text: var(--text-dark);
         --muted: var(--muted-dark);
@@ -184,6 +200,7 @@
     :root {
         --bg: light-dark(var(--bg-light), var(--bg-dark));
         --surface: light-dark(var(--surface-light), var(--surface-dark));
+        --surface-input: light-dark(var(--surface-input-light), var(--surface-input-dark));
         --surface-subtle: light-dark(var(--surface-subtle-light), var(--surface-subtle-dark));
         --surface-muted: light-dark(var(--surface-muted-light), var(--surface-muted-dark));
         --surface-hover: light-dark(var(--surface-hover-light), var(--surface-hover-dark));
@@ -197,6 +214,9 @@
         --surface-overlay: light-dark(var(--surface-overlay-light), var(--surface-overlay-dark));
         --surface-hover-alpha: light-dark(var(--surface-hover-alpha-light), var(--surface-hover-alpha-dark));
         --border: light-dark(var(--border-light), var(--border-dark));
+        --panel-border: light-dark(var(--panel-border-light), var(--panel-border-dark));
+        --hint-bg: light-dark(var(--hint-bg-light), var(--hint-bg-dark));
+        --hint-border: light-dark(var(--hint-border-light), var(--hint-border-dark));
         --grid-line: light-dark(var(--grid-line-light), var(--grid-line-dark));
         --text: light-dark(var(--text-light), var(--text-dark));
         --muted: light-dark(var(--muted-light), var(--muted-dark));
@@ -702,7 +722,7 @@ dialog::backdrop {
     box-sizing: border-box;
     border: 1px solid var(--border);
     border-radius: 6px;
-    background: var(--surface);
+    background: var(--surface-input);
     color: var(--text);
 }
 
@@ -913,11 +933,39 @@ dialog::backdrop {
     align-items: start;
 }
 
+[hidden] {
+    display: none !important;
+}
+
+.channels-shell {
+    max-width: 1240px;
+    margin-inline: auto;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.page-tabs {
+    margin-bottom: 1.25rem;
+    flex-wrap: wrap;
+}
+
+.page-tabs .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
 .channels-layout {
     display: grid;
     grid-template-columns: minmax(320px, 380px) 1fr;
-    gap: 1.25rem;
+    gap: 1.5rem;
     align-items: start;
+}
+
+.channels-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
 }
 
 .panel--full {
@@ -929,7 +977,9 @@ dialog::backdrop {
     flex-wrap: wrap;
     gap: 0.75rem;
     align-items: flex-end;
-    margin-bottom: 0.85rem;
+    padding-bottom: 1rem;
+    margin-bottom: 1rem;
+    border-bottom: 1px solid var(--border);
 }
 
 .inline-form .field {
@@ -954,12 +1004,92 @@ dialog::backdrop {
 
 .panel {
     background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 1.1rem;
+    border: 1px solid var(--panel-border);
+    border-radius: 12px;
+    padding: 1.25rem 1.35rem;
+    box-shadow: var(--shadow-sm);
 }
 
 .panel h2 { margin: 0 0 0.85rem; font-size: 1.05rem; }
+
+.panel__header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    padding-bottom: 0.75rem;
+    margin-bottom: 1rem;
+    border-bottom: 1px solid var(--border);
+}
+
+.panel__header h2 {
+    margin: 0;
+}
+
+.section-hint {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.65rem 0.85rem;
+    margin-bottom: 1rem;
+    border-radius: 8px;
+    background: var(--hint-bg);
+    border: 1px solid var(--hint-border);
+    border-left: 3px solid var(--primary);
+    color: var(--text);
+    font-size: 0.84rem;
+    line-height: 1.45;
+}
+
+.section-hint__text {
+    margin: 0;
+}
+
+.section-hint__dismiss,
+.hint-restore-btn {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px;
+    min-height: 28px;
+    padding: 0 0.35rem;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 0.95rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.hint-restore-btn {
+    font-size: 0.82rem;
+    font-weight: 600;
+    border-color: var(--border);
+}
+
+.section-hint__dismiss:hover,
+.hint-restore-btn:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+}
+
+.section-hint__dismiss:focus-visible,
+.hint-restore-btn:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}
+
+.alert-success code {
+    background: var(--surface);
+    border: 1px solid var(--success-border);
+    padding: 0.15rem 0.45rem;
+    border-radius: 4px;
+    user-select: all;
+}
 
 .table-wrap { overflow-x: auto; }
 
@@ -969,10 +1099,26 @@ dialog::backdrop {
     font-size: 0.86rem;
 }
 
+.data-table th {
+    font-size: 0.76rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--muted);
+    background: var(--surface-subtle);
+}
+
 .data-table th, .data-table td {
     text-align: left;
-    padding: 0.55rem 0.6rem;
+    padding: 0.6rem 0.65rem;
     border-bottom: 1px solid var(--border);
+}
+
+.data-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.data-table tbody tr:hover {
+    background: var(--surface-hover);
 }
 
 .table-actions {
