@@ -16,7 +16,7 @@ Instead of manually picking a date and time for every post, you can define a wee
 
 1. Click **Channels** in the top navigation bar.
 2. Scroll to the **Channel Queue Slots** panel.
-3. Choose a **Channel**, a **Day of Week** (Monday–Sunday), and a **Local Time** (for example, `09:00`).
+3. Choose a **Channel**, a **Day** (Sun–Sat), and a **Time (local)** (for example, `09:00`).
 4. Click **Add Slot**. Repeat to build your ideal weekly cadence.
 
 ## Scheduling with "Next Slot"

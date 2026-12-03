@@ -10,7 +10,7 @@ Bearer tokens let external scripts or AI agents call the planner API (`api.php`)
 
 1. Open **Channels** in the top navigation bar.
 2. Scroll to **Bearer API Tokens (Automation & AI Agents)**.
-3. Enter a descriptive name (for example, `n8n Content Pipeline`) and click **Generate Token**.
+3. Enter a descriptive **Token Name** (for example, `n8n Content Pipeline`) and click **Generate Token**.
 4. Copy the plaintext token shown in the green confirmation banner immediately—for security, it is only displayed once.
 5. To disable access at any time, click **Revoke** next to the token in the table.
 
@@ -34,7 +34,7 @@ curl -s -X POST -H "Authorization: Bearer smp_your_token" \
 
 Outgoing webhooks notify your external systems in real time when post events occur.
 
-1. In **Channels → Outgoing Webhooks**, enter your **Webhook URL** (for example, `https://example.com/webhook`).
+1. In **Channels → Outgoing Webhooks**, enter your **Endpoint URL** (for example, `https://example.com/webhook`).
 2. Choose the **Events** to subscribe to (default: `post.published,post.failed,post.approved,post.rejected`).
 3. Optionally enter an **HMAC Secret** so your receiving server can verify webhook authenticity via `HMAC-SHA256` signatures.
 4. Click **Add Webhook**.

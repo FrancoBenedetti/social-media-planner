@@ -698,6 +698,8 @@ dialog::backdrop {
 .field input, .field select, .field textarea {
     font: inherit;
     padding: 0.45rem 0.6rem;
+    min-block-size: 38px;
+    box-sizing: border-box;
     border: 1px solid var(--border);
     border-radius: 6px;
     background: var(--surface);
@@ -840,7 +842,8 @@ dialog::backdrop {
     .calendar-weekday { display: none; }
     .day-column { min-height: 110px; }
     .composer-grid { grid-template-columns: 1fr; }
-    .users-layout { grid-template-columns: 1fr; }
+    .users-layout,
+    .channels-layout { grid-template-columns: 1fr; }
 }
 
 .auth-page {
@@ -908,6 +911,45 @@ dialog::backdrop {
     grid-template-columns: 340px 1fr;
     gap: 1.25rem;
     align-items: start;
+}
+
+.channels-layout {
+    display: grid;
+    grid-template-columns: minmax(320px, 380px) 1fr;
+    gap: 1.25rem;
+    align-items: start;
+}
+
+.panel--full {
+    grid-column: 1 / -1;
+}
+
+.inline-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: flex-end;
+    margin-bottom: 0.85rem;
+}
+
+.inline-form .field {
+    flex: 1 1 200px;
+    min-inline-size: 0;
+}
+
+.inline-form .field--compact {
+    flex: 0 1 140px;
+}
+
+.inline-form button[type="submit"] {
+    flex: 0 0 auto;
+    min-block-size: 38px;
+}
+
+.slot-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
 }
 
 .panel {

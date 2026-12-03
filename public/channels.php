@@ -146,9 +146,9 @@ $csrf = Auth::csrfToken();
         </div>
     </header>
 
-    <main class="main-stage users-layout">
+    <main class="main-stage channels-layout">
         <section class="panel">
-            <h2>Connect Social Channel</h2>
+            <h2 id="connect-channel-heading">Connect Social Channel</h2>
             <?php if ($message !== ''): ?>
                 <p class="alert-success" role="status"><?= htmlspecialchars($message, ENT_QUOTES, 'UTF-8') ?></p>
             <?php endif; ?>
@@ -156,7 +156,7 @@ $csrf = Auth::csrfToken();
                 <p class="alert-error" role="alert"><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></p>
             <?php endif; ?>
 
-            <form method="post" action="channels.php?workspace_id=<?= $workspaceId ?>" class="composer-fields">
+            <form method="post" action="channels.php?workspace_id=<?= $workspaceId ?>" class="composer-fields" aria-labelledby="connect-channel-heading">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
                 <input type="hidden" name="action" value="connect">
                 <input type="hidden" name="workspace_id" value="<?= $workspaceId ?>">
@@ -172,22 +172,22 @@ $csrf = Auth::csrfToken();
 
                 <label class="field">
                     <span>Account Name</span>
-                    <input type="text" name="account_name" required placeholder="e.g. Acme Instagram">
+                    <input type="text" name="account_name" required placeholder="e.g. Acme Instagram" autocomplete="off">
                 </label>
 
                 <label class="field">
                     <span>Handle</span>
-                    <input type="text" name="account_handle" placeholder="e.g. @acme">
+                    <input type="text" name="account_handle" placeholder="e.g. @acme" autocorrect="off" autocapitalize="none" spellcheck="false">
                 </label>
 
                 <label class="field">
                     <span>External Account / Page ID / Author URN</span>
-                    <input type="text" name="external_account_id" placeholder="e.g. 17841400... or urn:li:organization:...">
+                    <input type="text" name="external_account_id" placeholder="e.g. 17841400... or urn:li:organization:..." autocorrect="off" autocapitalize="none" spellcheck="false">
                 </label>
 
                 <label class="field">
                     <span>OAuth Access Token (encrypted with AES-256-GCM; blank = dev stub)</span>
-                    <input type="password" name="access_token" autocomplete="off">
+                    <input type="password" name="access_token" autocomplete="new-password">
                 </label>
 
                 <button type="submit" class="btn btn--primary">Connect Channel</button>
@@ -210,7 +210,7 @@ $csrf = Auth::csrfToken();
                     <tbody>
                         <?php foreach ($channels as $ch): ?>
                             <tr>
-                                <td><?= htmlspecialchars($ch['platform'], ENT_QUOTES, 'UTF-8') ?></td>
+                                <td><?= htmlspecialchars(ucfirst((string) $ch['platform']), ENT_QUOTES, 'UTF-8') ?></td>
                                 <td><?= htmlspecialchars($ch['account_name'], ENT_QUOTES, 'UTF-8') ?></td>
                                 <td><?= htmlspecialchars((string) ($ch['account_handle'] ?? '—'), ENT_QUOTES, 'UTF-8') ?></td>
                                 <td><span class="badge"><?= htmlspecialchars($ch['status'], ENT_QUOTES, 'UTF-8') ?></span></td>
@@ -233,23 +233,32 @@ $csrf = Auth::csrfToken();
             </div>
         </section>
 
-        <section class="panel">
-            <h2>Channel Queue Slots</h2>
+        <section class="panel panel--full">
+            <h2 id="queue-slots-heading">Channel Queue Slots</h2>
             <p class="sidebar__hint">Define recurring weekly slots so "Add to Next Queue Slot" schedules posts automatically.</p>
-            <form method="post" action="channels.php?workspace_id=<?= $workspaceId ?>" class="field-row" style="margin-bottom:0.75rem;">
+            <form method="post" action="channels.php?workspace_id=<?= $workspaceId ?>" class="inline-form" aria-labelledby="queue-slots-heading">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
                 <input type="hidden" name="action" value="add_slot">
-                <select name="channel_id" required>
-                    <?php foreach ($channels as $ch): ?>
-                        <option value="<?= (int) $ch['id'] ?>"><?= htmlspecialchars($ch['account_name'] . ' (' . $ch['platform'] . ')', ENT_QUOTES, 'UTF-8') ?></option>
-                    <?php endforeach; ?>
-                </select>
-                <select name="day_of_week">
-                    <?php foreach ($dayNames as $idx => $dName): ?>
-                        <option value="<?= $idx ?>"><?= $dName ?></option>
-                    <?php endforeach; ?>
-                </select>
-                <input type="time" name="time_local" value="09:00" required>
+                <label class="field">
+                    <span>Channel</span>
+                    <select name="channel_id" required>
+                        <?php foreach ($channels as $ch): ?>
+                            <option value="<?= (int) $ch['id'] ?>"><?= htmlspecialchars($ch['account_name'] . ' (' . ucfirst((string) $ch['platform']) . ')', ENT_QUOTES, 'UTF-8') ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </label>
+                <label class="field field--compact">
+                    <span>Day</span>
+                    <select name="day_of_week">
+                        <?php foreach ($dayNames as $idx => $dName): ?>
+                            <option value="<?= $idx ?>"><?= $dName ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </label>
+                <label class="field field--compact">
+                    <span>Time (local)</span>
+                    <input type="time" name="time_local" value="09:00" required>
+                </label>
                 <button type="submit" class="btn btn--primary">Add Slot</button>
             </form>
             <div class="table-wrap">
@@ -263,10 +272,11 @@ $csrf = Auth::csrfToken();
                                     <?php if ($chSlots === []): ?>
                                         <span class="sidebar__hint">None</span>
                                     <?php else: ?>
-                                        <?= implode(', ', array_map(
-                                            static fn(array $s): string => htmlspecialchars($dayNames[(int) $s['day_of_week']] . ' ' . $s['time_local'], ENT_QUOTES, 'UTF-8'),
-                                            $chSlots
-                                        )) ?>
+                                        <div class="slot-list">
+                                            <?php foreach ($chSlots as $s): ?>
+                                                <span class="badge"><?= htmlspecialchars($dayNames[(int) $s['day_of_week']] . ' ' . $s['time_local'], ENT_QUOTES, 'UTF-8') ?></span>
+                                            <?php endforeach; ?>
+                                        </div>
                                     <?php endif; ?>
                                 </td>
                             </tr>
@@ -276,15 +286,18 @@ $csrf = Auth::csrfToken();
             </div>
         </section>
 
-        <section class="panel">
-            <h2>Bearer API Tokens (Automation &amp; AI Agents)</h2>
+        <section class="panel panel--full">
+            <h2 id="api-tokens-heading">Bearer API Tokens (Automation &amp; AI Agents)</h2>
             <?php if ($newTokenPlaintext !== null): ?>
                 <p class="alert-success" role="status">New Token: <code><?= htmlspecialchars($newTokenPlaintext, ENT_QUOTES, 'UTF-8') ?></code></p>
             <?php endif; ?>
-            <form method="post" action="channels.php?workspace_id=<?= $workspaceId ?>" class="field-row" style="margin-bottom:0.75rem;">
+            <form method="post" action="channels.php?workspace_id=<?= $workspaceId ?>" class="inline-form" aria-labelledby="api-tokens-heading">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
                 <input type="hidden" name="action" value="create_token">
-                <input type="text" name="token_name" required placeholder="e.g. Claude / n8n Agent">
+                <label class="field">
+                    <span>Token Name</span>
+                    <input type="text" name="token_name" required placeholder="e.g. Claude / n8n Agent">
+                </label>
                 <button type="submit" class="btn btn--primary">Generate Token</button>
             </form>
             <div class="table-wrap">
@@ -311,17 +324,24 @@ $csrf = Auth::csrfToken();
             </div>
         </section>
 
-        <section class="panel">
-            <h2>Outgoing Webhooks</h2>
-            <form method="post" action="channels.php?workspace_id=<?= $workspaceId ?>" class="composer-fields" style="margin-bottom:0.75rem;">
+        <section class="panel panel--full">
+            <h2 id="webhooks-heading">Outgoing Webhooks</h2>
+            <form method="post" action="channels.php?workspace_id=<?= $workspaceId ?>" class="inline-form" aria-labelledby="webhooks-heading">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
                 <input type="hidden" name="action" value="create_webhook">
-                <div class="field-row">
-                    <input type="url" name="webhook_url" required placeholder="https://example.com/webhook">
-                    <input type="text" name="webhook_events" value="post.published,post.failed,post.approved,post.rejected">
-                    <input type="text" name="webhook_secret" placeholder="Optional HMAC secret">
-                    <button type="submit" class="btn btn--primary">Add Webhook</button>
-                </div>
+                <label class="field">
+                    <span>Endpoint URL</span>
+                    <input type="url" name="webhook_url" required placeholder="https://example.com/webhook" autocorrect="off" autocapitalize="none" spellcheck="false">
+                </label>
+                <label class="field">
+                    <span>Events</span>
+                    <input type="text" name="webhook_events" value="post.published,post.failed,post.approved,post.rejected" autocorrect="off" autocapitalize="none" spellcheck="false">
+                </label>
+                <label class="field">
+                    <span>HMAC Secret (optional)</span>
+                    <input type="text" name="webhook_secret" placeholder="Optional HMAC secret" autocomplete="new-password" autocorrect="off" autocapitalize="none" spellcheck="false">
+                </label>
+                <button type="submit" class="btn btn--primary">Add Webhook</button>
             </form>
             <div class="table-wrap">
                 <table class="data-table">
