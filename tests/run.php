@@ -794,6 +794,125 @@ try {
 
         $posts->delete($postId);
     });
+
+    test('PostRepository supports custom_caption, partial status, update idempotency, and retryFailedTargets', function () use ($pdo, $testWorkspaceId, $testChannelId, $createdUserId): void {
+        $xChannelStmt = $pdo->prepare(
+            "INSERT INTO channel_connections (workspace_id, platform, account_name, account_handle, status)
+             VALUES (:ws, 'x', 'Test X', '@test_x', 'connected')"
+        );
+        $xChannelStmt->execute(['ws' => $testWorkspaceId]);
+        $xChannelId = (int) $pdo->lastInsertId();
+
+        $posts = new PostRepository($pdo);
+        $postId = $posts->create([
+            'workspace_id' => $testWorkspaceId,
+            'author_id' => $createdUserId,
+            'title' => 'Multi-channel Partial Test',
+            'base_caption' => 'Long shared caption for Instagram',
+            'custom_captions' => [$xChannelId => 'Short X version'],
+            'status' => 'scheduled',
+            'scheduled_at' => gmdate('Y-m-d H:i:s', time() + 3600),
+            'channel_ids' => [$testChannelId, $xChannelId],
+        ]);
+
+        $loaded = $posts->findById($postId, $testWorkspaceId);
+        assertTrue($loaded !== null);
+        assertSame(2, count($loaded['targets']));
+        $t1 = $loaded['targets'][0];
+        $t2 = $loaded['targets'][1];
+        assertSame('Short X version', $t2['custom_caption']);
+
+        // Mark first target published, second target failed -> parent status becomes 'partial'
+        $posts->markTargetPublished((int) $t1['id'], $postId, 'ext_ig_123');
+        $posts->markTargetFailed((int) $t2['id'], 'Rate limited by X');
+
+        $afterFail = $posts->findById($postId, $testWorkspaceId);
+        assertSame('partial', $afterFail['status']);
+
+        // Updating post must preserve published target and update non-published target
+        $posts->update($postId, $testWorkspaceId, [
+            'base_caption' => 'Updated IG caption',
+            'custom_captions' => [$xChannelId => 'Updated X version'],
+            'channel_ids' => [$testChannelId, $xChannelId],
+            'status' => 'scheduled',
+            'scheduled_at' => gmdate('Y-m-d H:i:s', time() + 3600),
+        ]);
+        $afterUpdate = $posts->findById($postId, $testWorkspaceId);
+        assertSame('published', $afterUpdate['targets'][0]['publish_status']);
+        assertSame('Updated X version', $afterUpdate['targets'][1]['custom_caption']);
+
+        // Retry failed targets only requeues failed target, never published target
+        $retried = $posts->retryFailedTargets($postId, $testWorkspaceId);
+        assertSame(1, $retried);
+        $afterRetry = $posts->findById($postId, $testWorkspaceId);
+        assertSame('published', $afterRetry['targets'][0]['publish_status']);
+        assertSame('queued', $afterRetry['targets'][1]['publish_status']);
+        assertSame('scheduled', $afterRetry['status']);
+
+        $posts->delete($postId);
+    });
+
+    test('LabelRepository upserts, lists, and deletes workspace labels', function () use ($pdo, $testWorkspaceId): void {
+        $labels = new App\LabelRepository($pdo);
+        $id1 = $labels->upsert($testWorkspaceId, 'Launch', '#ef4444');
+        $id2 = $labels->upsert($testWorkspaceId, 'Launch', '#10b981');
+        assertSame($id1, $id2);
+
+        $list = $labels->listByWorkspace($testWorkspaceId);
+        $found = array_values(array_filter($list, static fn (array $l): bool => (int) $l['id'] === $id1));
+        assertSame(1, count($found));
+        assertSame('#10b981', $found[0]['color']);
+
+        $labels->delete($id1, $testWorkspaceId);
+        $after = array_values(array_filter($labels->listByWorkspace($testWorkspaceId), static fn (array $l): bool => (int) $l['id'] === $id1));
+        assertSame(0, count($after));
+    });
+
+    test('PlatformRules validates character limits, custom_caption overrides, and media rules', function (): void {
+        $channels = [
+            ['id' => 1, 'platform' => 'x'],
+            ['id' => 2, 'platform' => 'instagram'],
+        ];
+        $longCaption = str_repeat('a', 300);
+
+        // Fails X 280-char limit when no override is given
+        $errors = App\PlatformRules::validatePost($channels, $longCaption, [], []);
+        assertTrue(count($errors) === 1);
+
+        // Passes when X has a short custom_caption override
+        $okErrors = App\PlatformRules::validatePost($channels, $longCaption, [1 => 'Short tweet'], []);
+        assertSame(0, count($okErrors));
+
+        // Fails when video is attached for X
+        $vidErrors = App\PlatformRules::validatePost($channels, 'Hi', [1 => 'Hi'], [['media_type' => 'video']]);
+        assertTrue(count($vidErrors) === 1);
+    });
+
+    test('XPublisher and TikTokPublisher publish via mocked HttpClient', function (): void {
+        $calls = [];
+        $mock = new App\Publishers\HttpClient(static function (string $method, string $url, array $headers, ?array $body) use (&$calls): array {
+            $calls[] = $url;
+            if (str_contains($url, 'api.x.com/2/tweets')) {
+                return ['data' => ['id' => 'tweet_999']];
+            }
+            if (str_contains($url, 'open.tiktokapis.com/v2/post/publish/video/init/')) {
+                return ['data' => ['publish_id' => 'tt_pub_1']];
+            }
+            if (str_contains($url, 'open.tiktokapis.com/v2/post/publish/status/fetch/')) {
+                return ['data' => ['status' => 'PUBLISH_COMPLETE', 'publicaly_available_post_id' => ['tt_post_777']]];
+            }
+            return [];
+        });
+
+        $xPub = new App\Publishers\XPublisher($mock);
+        $tweetId = $xPub->publish(['base_caption' => 'Hello X', 'custom_caption' => 'Custom X'], [], 'x_token');
+        assertSame('tweet_999', $tweetId);
+
+        $ttPub = new App\Publishers\TikTokPublisher($mock, 2, 0);
+        $ttId = $ttPub->publish(['base_caption' => 'Hello TikTok'], ['https://example.com/clip.mp4'], 'tt_token');
+        assertSame('tt_post_777', $ttId);
+        assertSame(3, count($calls));
+    });
 } finally {
     // Cleanup test workspace & test user
     $pdo->prepare('DELETE FROM workspaces WHERE id = :id')->execute(['id' => $testWorkspaceId]);

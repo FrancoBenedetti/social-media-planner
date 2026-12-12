@@ -18,7 +18,7 @@ final class PostRepository
     public function listByWorkspace(int $workspaceId): array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT p.id, p.workspace_id, p.title, p.base_caption, p.hashtags, p.label_name, p.label_color, p.status,
+            'SELECT p.id, p.workspace_id, p.title, p.base_caption, p.hashtags, p.label_id, p.label_name, p.label_color, p.status,
                     p.scheduled_at, p.is_evergreen, p.created_at
              FROM posts p
              WHERE p.workspace_id = :workspace_id
@@ -35,8 +35,9 @@ final class PostRepository
         $placeholders = implode(',', array_fill(0, count($postIds), '?'));
 
         $tStmt = $this->pdo->prepare(
-            "SELECT pt.id, pt.post_id, pt.channel_id, pt.format_type, pt.first_comment,
-                    pt.tagged_accounts, pt.publish_status, cc.platform, cc.account_handle
+            "SELECT pt.id, pt.post_id, pt.channel_id, pt.format_type, pt.custom_caption, pt.first_comment,
+                    pt.tagged_accounts, pt.publish_status, pt.external_post_id, pt.error_message,
+                    pt.retry_count, pt.published_at, cc.platform, cc.account_handle, cc.account_name
              FROM post_targets pt
              INNER JOIN channel_connections cc ON cc.id = pt.channel_id
              WHERE pt.post_id IN ({$placeholders})
@@ -59,6 +60,37 @@ final class PostRepository
         return $posts;
     }
 
+    public function findById(int $postId, int $workspaceId): ?array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT p.id, p.workspace_id, p.title, p.base_caption, p.hashtags, p.label_id, p.label_name, p.label_color, p.status,
+                    p.scheduled_at, p.is_evergreen, p.created_at
+             FROM posts p
+             WHERE p.id = :id AND p.workspace_id = :ws
+             LIMIT 1'
+        );
+        $stmt->execute(['id' => $postId, 'ws' => $workspaceId]);
+        $post = $stmt->fetch();
+        if (!$post) {
+            return null;
+        }
+
+        $tStmt = $this->pdo->prepare(
+            'SELECT pt.id, pt.post_id, pt.channel_id, pt.format_type, pt.custom_caption, pt.first_comment,
+                    pt.tagged_accounts, pt.publish_status, pt.external_post_id, pt.error_message,
+                    pt.retry_count, pt.published_at, cc.platform, cc.account_handle, cc.account_name
+             FROM post_targets pt
+             INNER JOIN channel_connections cc ON cc.id = pt.channel_id
+             WHERE pt.post_id = :post_id
+             ORDER BY pt.id ASC'
+        );
+        $tStmt->execute(['post_id' => $postId]);
+        $post['targets'] = $tStmt->fetchAll();
+        $post['media'] = (new MediaRepository($this->pdo))->listForPosts([$postId])[$postId] ?? [];
+
+        return $post;
+    }
+
     public function create(array $data): int
     {
         $this->pdo->beginTransaction();
@@ -67,8 +99,8 @@ final class PostRepository
             $scheduledAt = $data['scheduled_at'] ?? null;
 
             $stmt = $this->pdo->prepare(
-                'INSERT INTO posts (workspace_id, author_id, title, base_caption, hashtags, label_name, label_color, status, scheduled_at, is_evergreen)
-                 VALUES (:workspace_id, :author_id, :title, :base_caption, :hashtags, :label_name, :label_color, :status, :scheduled_at, :is_evergreen)'
+                'INSERT INTO posts (workspace_id, author_id, title, base_caption, hashtags, label_id, label_name, label_color, status, scheduled_at, is_evergreen)
+                 VALUES (:workspace_id, :author_id, :title, :base_caption, :hashtags, :label_id, :label_name, :label_color, :status, :scheduled_at, :is_evergreen)'
             );
             $stmt->execute([
                 'workspace_id' => (int) $data['workspace_id'],
@@ -76,6 +108,7 @@ final class PostRepository
                 'title' => ($data['title'] ?? '') !== '' ? $data['title'] : null,
                 'base_caption' => $data['base_caption'],
                 'hashtags' => ($data['hashtags'] ?? '') !== '' ? $data['hashtags'] : null,
+                'label_id' => !empty($data['label_id']) ? (int) $data['label_id'] : null,
                 'label_name' => ($data['label_name'] ?? '') !== '' ? $data['label_name'] : null,
                 'label_color' => ($data['label_color'] ?? '') !== '' ? $data['label_color'] : null,
                 'status' => $status,
@@ -85,18 +118,22 @@ final class PostRepository
 
             $postId = (int) $this->pdo->lastInsertId();
             $channelIds = $data['channel_ids'] ?? [];
+            $customCaptions = is_array($data['custom_captions'] ?? null) ? $data['custom_captions'] : [];
             $targetStatus = ($status === 'scheduled' && $scheduledAt !== null) ? 'queued' : 'draft';
 
             if (is_array($channelIds) && $channelIds !== []) {
                 $tStmt = $this->pdo->prepare(
-                    'INSERT INTO post_targets (post_id, channel_id, format_type, first_comment, tagged_accounts, scheduled_at, publish_status)
-                     VALUES (:post_id, :channel_id, :format_type, :first_comment, :tagged_accounts, :scheduled_at, :publish_status)'
+                    'INSERT INTO post_targets (post_id, channel_id, format_type, custom_caption, first_comment, tagged_accounts, scheduled_at, publish_status)
+                     VALUES (:post_id, :channel_id, :format_type, :custom_caption, :first_comment, :tagged_accounts, :scheduled_at, :publish_status)'
                 );
                 foreach ($channelIds as $channelId) {
+                    $cid = (int) $channelId;
+                    $override = trim((string) ($customCaptions[$cid] ?? $customCaptions[(string) $cid] ?? ''));
                     $tStmt->execute([
                         'post_id' => $postId,
-                        'channel_id' => (int) $channelId,
+                        'channel_id' => $cid,
                         'format_type' => $data['format_type'] ?? 'feed',
+                        'custom_caption' => $override !== '' ? $override : null,
                         'first_comment' => !empty($data['first_comment']) ? $data['first_comment'] : null,
                         'tagged_accounts' => !empty($data['tagged_accounts']) ? $data['tagged_accounts'] : null,
                         'scheduled_at' => $scheduledAt,
@@ -119,6 +156,144 @@ final class PostRepository
             $this->pdo->rollBack();
             throw $e;
         }
+    }
+
+    public function update(int $postId, int $workspaceId, array $data): void
+    {
+        $this->pdo->beginTransaction();
+        try {
+            $scheduledAt = $data['scheduled_at'] ?? null;
+            $requestedStatus = (string) ($data['status'] ?? 'draft');
+
+            $stmt = $this->pdo->prepare(
+                'UPDATE posts
+                 SET title = :title,
+                     base_caption = :base_caption,
+                     hashtags = :hashtags,
+                     label_id = :label_id,
+                     label_name = :label_name,
+                     label_color = :label_color,
+                     scheduled_at = :scheduled_at,
+                     is_evergreen = :is_evergreen,
+                     status = CASE WHEN status IN (\'published\', \'partial\') THEN status ELSE :status END
+                 WHERE id = :id AND workspace_id = :ws'
+            );
+            $stmt->execute([
+                'title' => ($data['title'] ?? '') !== '' ? $data['title'] : null,
+                'base_caption' => $data['base_caption'],
+                'hashtags' => ($data['hashtags'] ?? '') !== '' ? $data['hashtags'] : null,
+                'label_id' => !empty($data['label_id']) ? (int) $data['label_id'] : null,
+                'label_name' => ($data['label_name'] ?? '') !== '' ? $data['label_name'] : null,
+                'label_color' => ($data['label_color'] ?? '') !== '' ? $data['label_color'] : null,
+                'scheduled_at' => $scheduledAt,
+                'is_evergreen' => !empty($data['is_evergreen']) ? 1 : 0,
+                'status' => $requestedStatus,
+                'id' => $postId,
+                'ws' => $workspaceId,
+            ]);
+
+            $existingStmt = $this->pdo->prepare(
+                'SELECT id, channel_id, publish_status FROM post_targets WHERE post_id = :post_id'
+            );
+            $existingStmt->execute(['post_id' => $postId]);
+            $existingByChannel = [];
+            foreach ($existingStmt->fetchAll() as $row) {
+                $existingByChannel[(int) $row['channel_id']] = $row;
+            }
+
+            $channelIds = array_values(array_unique(array_map('intval', $data['channel_ids'] ?? [])));
+            $customCaptions = is_array($data['custom_captions'] ?? null) ? $data['custom_captions'] : [];
+            $targetStatus = ($requestedStatus === 'scheduled' && $scheduledAt !== null) ? 'queued' : 'draft';
+
+            // Remove only non-published targets that were unchecked
+            foreach ($existingByChannel as $cid => $row) {
+                if (!in_array($cid, $channelIds, true) && $row['publish_status'] !== 'published') {
+                    $this->pdo->prepare('DELETE FROM post_targets WHERE id = :id')
+                        ->execute(['id' => (int) $row['id']]);
+                }
+            }
+
+            $updStmt = $this->pdo->prepare(
+                'UPDATE post_targets
+                 SET format_type = :format_type,
+                     custom_caption = :custom_caption,
+                     first_comment = :first_comment,
+                     tagged_accounts = :tagged_accounts,
+                     scheduled_at = :scheduled_at,
+                     publish_status = CASE WHEN publish_status IN (\'draft\', \'queued\') THEN :publish_status ELSE publish_status END
+                 WHERE id = :id AND publish_status <> \'published\''
+            );
+            $insStmt = $this->pdo->prepare(
+                'INSERT INTO post_targets (post_id, channel_id, format_type, custom_caption, first_comment, tagged_accounts, scheduled_at, publish_status)
+                 VALUES (:post_id, :channel_id, :format_type, :custom_caption, :first_comment, :tagged_accounts, :scheduled_at, :publish_status)'
+            );
+
+            foreach ($channelIds as $cid) {
+                $override = trim((string) ($customCaptions[$cid] ?? $customCaptions[(string) $cid] ?? ''));
+                if (isset($existingByChannel[$cid])) {
+                    if ($existingByChannel[$cid]['publish_status'] !== 'published') {
+                        $updStmt->execute([
+                            'format_type' => $data['format_type'] ?? 'feed',
+                            'custom_caption' => $override !== '' ? $override : null,
+                            'first_comment' => !empty($data['first_comment']) ? $data['first_comment'] : null,
+                            'tagged_accounts' => !empty($data['tagged_accounts']) ? $data['tagged_accounts'] : null,
+                            'scheduled_at' => $scheduledAt,
+                            'publish_status' => $targetStatus,
+                            'id' => (int) $existingByChannel[$cid]['id'],
+                        ]);
+                    }
+                } else {
+                    $insStmt->execute([
+                        'post_id' => $postId,
+                        'channel_id' => $cid,
+                        'format_type' => $data['format_type'] ?? 'feed',
+                        'custom_caption' => $override !== '' ? $override : null,
+                        'first_comment' => !empty($data['first_comment']) ? $data['first_comment'] : null,
+                        'tagged_accounts' => !empty($data['tagged_accounts']) ? $data['tagged_accounts'] : null,
+                        'scheduled_at' => $scheduledAt,
+                        'publish_status' => $targetStatus,
+                    ]);
+                }
+            }
+
+            if (array_key_exists('media_ids', $data) && is_array($data['media_ids'])) {
+                $this->pdo->prepare('UPDATE media_assets SET post_id = NULL WHERE post_id = :post_id AND workspace_id = :ws')
+                    ->execute(['post_id' => $postId, 'ws' => $workspaceId]);
+                if ($data['media_ids'] !== []) {
+                    (new MediaRepository($this->pdo))->attachToPost($postId, $workspaceId, $data['media_ids']);
+                }
+            }
+
+            $this->syncParentStatus($postId);
+            $this->pdo->commit();
+        } catch (Throwable $e) {
+            $this->pdo->rollBack();
+            throw $e;
+        }
+    }
+
+    public function retryFailedTargets(int $postId, int $workspaceId): int
+    {
+        $stmt = $this->pdo->prepare(
+            "UPDATE post_targets pt
+             INNER JOIN posts p ON p.id = pt.post_id
+             SET pt.publish_status = 'queued',
+                 pt.scheduled_at = UTC_TIMESTAMP(),
+                 pt.error_message = NULL,
+                 pt.locked_at = NULL,
+                 pt.locked_by = NULL
+             WHERE pt.post_id = :post_id
+               AND p.workspace_id = :ws
+               AND pt.publish_status = 'failed'"
+        );
+        $stmt->execute(['post_id' => $postId, 'ws' => $workspaceId]);
+        $count = $stmt->rowCount();
+
+        if ($count > 0) {
+            $this->syncParentStatus($postId);
+        }
+
+        return $count;
     }
 
     public function reschedule(int $postId, ?string $scheduledAtUtc, string $status): void
@@ -233,21 +408,15 @@ final class PostRepository
             "UPDATE post_targets
              SET publish_status = 'published',
                  external_post_id = :ext_id,
+                 error_message = NULL,
                  published_at = UTC_TIMESTAMP(),
-                 locked_at = NULL
+                 locked_at = NULL,
+                 locked_by = NULL
              WHERE id = :id"
         );
         $stmt->execute(['ext_id' => $externalPostId, 'id' => $targetId]);
 
-        // Update parent post status if no targets remain queued/processing
-        $check = $this->pdo->prepare(
-            "SELECT COUNT(*) FROM post_targets WHERE post_id = :post_id AND publish_status IN ('queued','processing','draft')"
-        );
-        $check->execute(['post_id' => $postId]);
-        if ((int) $check->fetchColumn() === 0) {
-            $this->pdo->prepare("UPDATE posts SET status = 'published' WHERE id = :id")
-                ->execute(['id' => $postId]);
-        }
+        $this->syncParentStatus($postId);
     }
 
     public function markTargetFailed(int $targetId, string $errorMessage): void
@@ -257,13 +426,73 @@ final class PostRepository
              SET publish_status = 'failed',
                  error_message = :error_message,
                  retry_count = retry_count + 1,
-                 locked_at = NULL
+                 locked_at = NULL,
+                 locked_by = NULL
              WHERE id = :id"
         );
         $stmt->execute([
             'error_message' => mb_substr($errorMessage, 0, 500),
             'id' => $targetId,
         ]);
+
+        $postStmt = $this->pdo->prepare('SELECT post_id FROM post_targets WHERE id = :id LIMIT 1');
+        $postStmt->execute(['id' => $targetId]);
+        $postId = (int) ($postStmt->fetchColumn() ?: 0);
+        if ($postId > 0) {
+            $this->syncParentStatus($postId);
+        }
+    }
+
+    public function syncParentStatus(int $postId): void
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT publish_status, COUNT(*) AS cnt
+             FROM post_targets
+             WHERE post_id = :post_id
+             GROUP BY publish_status'
+        );
+        $stmt->execute(['post_id' => $postId]);
+        $counts = [
+            'draft' => 0,
+            'queued' => 0,
+            'processing' => 0,
+            'published' => 0,
+            'failed' => 0,
+        ];
+        $total = 0;
+        foreach ($stmt->fetchAll() as $row) {
+            $st = (string) $row['publish_status'];
+            $cnt = (int) $row['cnt'];
+            if (isset($counts[$st])) {
+                $counts[$st] = $cnt;
+            }
+            $total += $cnt;
+        }
+
+        if ($total === 0) {
+            return;
+        }
+
+        $nextStatus = null;
+        if ($counts['queued'] === 0 && $counts['processing'] === 0 && $counts['draft'] === 0) {
+            if ($counts['published'] === $total) {
+                $nextStatus = 'published';
+            } elseif ($counts['failed'] === $total) {
+                $nextStatus = 'failed';
+            } elseif ($counts['published'] > 0 && $counts['failed'] > 0) {
+                $nextStatus = 'partial';
+            }
+        } elseif ($counts['queued'] > 0 || $counts['processing'] > 0) {
+            $nextStatus = 'scheduled';
+        }
+
+        if ($nextStatus !== null) {
+            $this->pdo->prepare(
+                "UPDATE posts
+                 SET status = :status
+                 WHERE id = :id AND status <> 'pending_approval'"
+            )->execute(['status' => $nextStatus, 'id' => $postId]);
+        }
     }
 
     public function requeueTargetWithBackoff(int $targetId, string $errorMessage, int $delaySeconds = 300): void

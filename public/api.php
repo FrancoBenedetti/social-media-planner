@@ -6,9 +6,11 @@ use App\ApiTokenRepository;
 use App\ApprovalRepository;
 use App\Auth;
 use App\Database;
+use App\LabelRepository;
 use App\MediaRepository;
 use App\MetricsRepository;
 use App\MetricsSyncService;
+use App\PlatformRules;
 use App\PostRepository;
 use App\QueueSlotService;
 use App\SchedulerService;
@@ -78,8 +80,17 @@ try {
             'channels' => $workspaceRepo->listChannels($workspaceId),
             'posts' => $postRepo->listByWorkspace($workspaceId),
             'signatures' => (new SignatureRepository($pdo))->listByWorkspace($workspaceId),
+            'labels' => (new LabelRepository($pdo))->listByWorkspace($workspaceId),
+            'platforms' => PlatformRules::all(),
             'due_queue_count' => $postRepo->countDueTargets(),
         ], JSON_THROW_ON_ERROR);
+        exit;
+    }
+
+    if ($method === 'GET' && $action === 'labels.list') {
+        $wsId = (int) ($_GET['workspace_id'] ?? ($currentUser['token_workspace_id'] ?? 1));
+        $enforceTokenWorkspace($wsId);
+        echo json_encode(['labels' => (new LabelRepository($pdo))->listByWorkspace($wsId)], JSON_THROW_ON_ERROR);
         exit;
     }
 
@@ -258,6 +269,61 @@ try {
                 exit;
             }
 
+            $validatePostRules = static function (int $wsId, array $payload) use ($pdo, $workspaceRepo): void {
+                $status = (string) ($payload['status'] ?? 'draft');
+                if (!in_array($status, ['scheduled', 'pending_approval'], true)) {
+                    return;
+                }
+                $channelIds = array_map('intval', (array) ($payload['channel_ids'] ?? []));
+                if ($channelIds === []) {
+                    return;
+                }
+                $allChannels = $workspaceRepo->listChannels($wsId);
+                $selectedChannels = array_values(array_filter(
+                    $allChannels,
+                    static fn(array $c): bool => in_array((int) $c['id'], $channelIds, true)
+                ));
+                $mediaIds = array_values(array_filter(array_map('intval', (array) ($payload['media_ids'] ?? []))));
+                $mediaAssets = [];
+                if ($mediaIds !== []) {
+                    $placeholders = implode(',', array_fill(0, count($mediaIds), '?'));
+                    $mStmt = $pdo->prepare("SELECT id, media_type FROM media_assets WHERE workspace_id = ? AND id IN ({$placeholders})");
+                    $mStmt->execute(array_merge([$wsId], $mediaIds));
+                    $mediaAssets = $mStmt->fetchAll();
+                }
+                $errors = PlatformRules::validatePost(
+                    $selectedChannels,
+                    (string) ($payload['base_caption'] ?? ''),
+                    is_array($payload['custom_captions'] ?? null) ? $payload['custom_captions'] : [],
+                    $mediaAssets
+                );
+                if ($errors !== []) {
+                    http_response_code(422);
+                    echo json_encode(['error' => implode(' ', $errors), 'validation_errors' => $errors]);
+                    exit;
+                }
+            };
+
+            $resolveLabel = static function (int $wsId, array $payload) use ($pdo): array {
+                $labelName = trim((string) ($payload['label_name'] ?? ''));
+                $labelColor = trim((string) ($payload['label_color'] ?? '#6366f1'));
+                $labelId = !empty($payload['label_id']) ? (int) $payload['label_id'] : null;
+                $labelRepo = new LabelRepository($pdo);
+                if ($labelId !== null) {
+                    foreach ($labelRepo->listByWorkspace($wsId) as $lbl) {
+                        if ((int) $lbl['id'] === $labelId) {
+                            $payload['label_name'] = $lbl['name'];
+                            $payload['label_color'] = $lbl['color'];
+                            return $payload;
+                        }
+                    }
+                }
+                if ($labelName !== '') {
+                    $payload['label_id'] = $labelRepo->upsert($wsId, $labelName, $labelColor);
+                }
+                return $payload;
+            };
+
             if ($action === 'posts.create') {
                 $wsId = (int) ($payload['workspace_id'] ?? ($currentUser['token_workspace_id'] ?? 1));
                 $payload['workspace_id'] = $wsId;
@@ -268,6 +334,8 @@ try {
                     echo json_encode(['error' => 'Caption is required.']);
                     exit;
                 }
+                $validatePostRules($wsId, $payload);
+                $payload = $resolveLabel($wsId, $payload);
                 $payload['author_id'] = (int) $currentUser['id'];
                 if ($currentUser['role'] === 'creator' && ($payload['status'] ?? '') === 'scheduled') {
                     $payload['status'] = 'pending_approval';
@@ -277,6 +345,48 @@ try {
                     (new ApprovalRepository($pdo))->submitForApproval($postId);
                 }
                 echo json_encode(['ok' => true, 'id' => $postId]);
+                exit;
+            }
+
+            if ($action === 'posts.update') {
+                $postId = (int) ($payload['id'] ?? 0);
+                $wsId = (int) ($payload['workspace_id'] ?? ($currentUser['token_workspace_id'] ?? 1));
+                $enforceTokenWorkspace($wsId);
+                if ($postId <= 0 || $postRepo->findById($postId, $wsId) === null) {
+                    http_response_code(404);
+                    echo json_encode(['error' => 'Post not found.']);
+                    exit;
+                }
+                $caption = trim((string) ($payload['base_caption'] ?? ''));
+                if ($caption === '') {
+                    http_response_code(422);
+                    echo json_encode(['error' => 'Caption is required.']);
+                    exit;
+                }
+                $validatePostRules($wsId, $payload);
+                $payload = $resolveLabel($wsId, $payload);
+                if ($currentUser['role'] === 'creator' && ($payload['status'] ?? '') === 'scheduled') {
+                    $payload['status'] = 'pending_approval';
+                }
+                $postRepo->update($postId, $wsId, $payload);
+                if (($payload['status'] ?? '') === 'pending_approval') {
+                    (new ApprovalRepository($pdo))->submitForApproval($postId);
+                }
+                echo json_encode(['ok' => true, 'id' => $postId]);
+                exit;
+            }
+
+            if ($action === 'posts.retry') {
+                $postId = (int) ($payload['id'] ?? 0);
+                $wsId = (int) ($payload['workspace_id'] ?? ($currentUser['token_workspace_id'] ?? 1));
+                $enforceTokenWorkspace($wsId);
+                $retried = $postRepo->retryFailedTargets($postId, $wsId);
+                if ($retried === 0) {
+                    http_response_code(422);
+                    echo json_encode(['error' => 'No failed targets to retry for this post.']);
+                    exit;
+                }
+                echo json_encode(['ok' => true, 'retried' => $retried]);
                 exit;
             }
 
@@ -374,6 +484,36 @@ try {
                 $wsId = (int) ($payload['workspace_id'] ?? 0);
                 $enforceTokenWorkspace($wsId);
                 (new SignatureRepository($pdo))->delete((int) ($payload['id'] ?? 0), $wsId);
+                echo json_encode(['ok' => true]);
+                exit;
+            }
+
+            if ($action === 'labels.create') {
+                if ($currentUser['role'] === 'viewer') {
+                    http_response_code(403);
+                    echo json_encode(['error' => 'Viewers have read-only access.']);
+                    exit;
+                }
+                $wsId = (int) ($payload['workspace_id'] ?? 0);
+                $enforceTokenWorkspace($wsId);
+                $id = (new LabelRepository($pdo))->upsert(
+                    $wsId,
+                    (string) ($payload['name'] ?? ''),
+                    (string) ($payload['color'] ?? '#6366f1')
+                );
+                echo json_encode(['ok' => true, 'id' => $id]);
+                exit;
+            }
+
+            if ($action === 'labels.delete') {
+                if ($currentUser['role'] === 'viewer') {
+                    http_response_code(403);
+                    echo json_encode(['error' => 'Viewers have read-only access.']);
+                    exit;
+                }
+                $wsId = (int) ($payload['workspace_id'] ?? 0);
+                $enforceTokenWorkspace($wsId);
+                (new LabelRepository($pdo))->delete((int) ($payload['id'] ?? 0), $wsId);
                 echo json_encode(['ok' => true]);
                 exit;
             }

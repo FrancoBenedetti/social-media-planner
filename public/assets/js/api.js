@@ -43,10 +43,18 @@ export const api = {
         request('bootstrap', workspaceId ? { query: { workspace_id: workspaceId } } : {}),
     createPost: (payload) =>
         request('posts.create', { method: 'POST', body: JSON.stringify(payload) }),
+    updatePost: (payload) =>
+        request('posts.update', { method: 'POST', body: JSON.stringify(payload) }),
+    retryPost: (id, workspaceId) =>
+        request('posts.retry', { method: 'POST', body: JSON.stringify({ id, workspace_id: workspaceId }) }),
     reschedulePost: (payload) =>
         request('posts.reschedule', { method: 'POST', body: JSON.stringify(payload) }),
     deletePost: (id) =>
         request('posts.delete', { method: 'POST', body: JSON.stringify({ id }) }),
+    createLabel: (workspaceId, name, color) =>
+        request('labels.create', { method: 'POST', body: JSON.stringify({ workspace_id: workspaceId, name, color }) }),
+    deleteLabel: (id, workspaceId) =>
+        request('labels.delete', { method: 'POST', body: JSON.stringify({ id, workspace_id: workspaceId }) }),
     listUsers: () => request('users.list'),
     createUser: (payload) =>
         request('users.create', { method: 'POST', body: JSON.stringify(payload) }),

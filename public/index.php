@@ -55,6 +55,7 @@ if ($currentUser['role'] === 'admin') {
         <div class="topbar__actions">
             <div class="view-toggle" role="group" aria-label="View Mode">
                 <button type="button" class="btn btn--ghost is-active" data-view="calendar">Calendar</button>
+                <button type="button" class="btn btn--ghost" data-view="queue">Queue <span id="queue-attention-badge" class="badge badge--danger" hidden>0</span></button>
                 <button type="button" class="btn btn--ghost" data-view="ig-grid">IG Grid Preview</button>
                 <button type="button" class="btn btn--ghost" data-view="analytics">Analytics</button>
             </div>
@@ -123,6 +124,8 @@ if ($currentUser['role'] === 'admin') {
                 <div id="ig-grid" class="ig-grid"></div>
             </div>
 
+            <div id="queue-view" class="queue-view" hidden></div>
+
             <div id="analytics-view" class="analytics-view" hidden></div>
         </section>
     </main>
@@ -168,7 +171,13 @@ if ($currentUser['role'] === 'admin') {
 
                     <div class="field-row">
                         <label class="field">
-                            <span>Calendar Label (optional)</span>
+                            <span>Saved Label</span>
+                            <select id="label-select" name="label_id">
+                                <option value="">None / Custom</option>
+                            </select>
+                        </label>
+                        <label class="field">
+                            <span>Label Name (optional)</span>
                             <input type="text" name="label_name" placeholder="e.g. Launch, Educational, Promo">
                         </label>
                         <label class="field">
@@ -194,7 +203,9 @@ if ($currentUser['role'] === 'admin') {
                                 <button type="button" id="ai-suggest-btn" class="btn btn--ghost">AI Suggest</button>
                             </div>
                         </div>
+                        <div id="channel-caption-tabs" class="preview-tabs" role="tablist" aria-label="Per-Channel Caption Version"></div>
                         <textarea name="base_caption" rows="5" required placeholder="Write your post caption or topic for AI Suggest..."></textarea>
+                        <textarea id="channel-custom-caption" rows="5" hidden placeholder="Custom version for this channel (leave blank to use Shared Draft)..."></textarea>
                     </div>
 
                     <div class="field-row">
@@ -213,9 +224,11 @@ if ($currentUser['role'] === 'admin') {
                         <input type="text" name="first_comment" placeholder="Optional first comment or hashtag block">
                     </label>
 
+                    <div id="composer-warnings" class="composer-warnings" role="status" hidden></div>
+
                     <div class="dialog-actions">
                         <button type="button" id="save-draft-btn" class="btn btn--ghost">Save as Draft</button>
-                        <button type="submit" class="btn btn--primary">Schedule Post</button>
+                        <button type="submit" id="composer-submit-btn" class="btn btn--primary">Schedule Post</button>
                     </div>
                 </div>
 
@@ -265,6 +278,7 @@ if ($currentUser['role'] === 'admin') {
                 </div>
                 <div class="dialog-actions">
                     <button type="button" id="reschedule-delete-btn" class="btn btn--danger">Delete</button>
+                    <button type="button" id="reschedule-edit-full-btn" class="btn btn--ghost">Edit Post</button>
                     <button type="button" id="reschedule-draft-btn" class="btn btn--ghost">Move to Drafts</button>
                     <button type="button" id="submit-approval-btn" class="btn btn--ghost">Request Approval</button>
                     <?php if (in_array($currentUser['role'], ['admin', 'editor'], true)): ?>

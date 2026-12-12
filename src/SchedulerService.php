@@ -13,6 +13,8 @@ use App\Publishers\PublishException;
 use App\Publishers\PublisherInterface;
 use App\Publishers\StubPublisher;
 use App\Publishers\TelegramPublisher;
+use App\Publishers\TikTokPublisher;
+use App\Publishers\XPublisher;
 use PDO;
 use Throwable;
 
@@ -130,6 +132,8 @@ final class SchedulerService
         return match ($platform) {
             'instagram', 'facebook' => new MetaGraphPublisher($this->http),
             'linkedin' => new LinkedInPublisher($this->http),
+            'x' => new XPublisher($this->http),
+            'tiktok' => new TikTokPublisher($this->http),
             'bluesky' => new BlueskyPublisher($this->http),
             'mastodon' => new MastodonPublisher($this->http),
             'discord' => new DiscordWebhookPublisher($this->http),

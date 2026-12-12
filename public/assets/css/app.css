@@ -1405,3 +1405,53 @@ dialog::backdrop {
     border-radius: 999px;
     margin-bottom: 0.25rem;
 }
+
+.post-card--partial {
+    border-left: 4px solid #f59e0b;
+}
+
+.post-card--failed {
+    border-left: 4px solid #ef4444;
+}
+
+.post-card__errors {
+    margin: 0.35rem 0;
+    padding: 0.35rem 0.5rem;
+    border-radius: 6px;
+    background: rgba(239, 68, 68, 0.1);
+    color: #b91c1c;
+    font-size: 0.75rem;
+}
+
+.post-card__retry-btn {
+    background: rgba(245, 158, 11, 0.16);
+    color: #b45309;
+    font-weight: 600;
+}
+
+.composer-warnings {
+    padding: 0.6rem 0.75rem;
+    border-radius: 8px;
+    border: 1px solid rgba(245, 158, 11, 0.45);
+    background: rgba(245, 158, 11, 0.12);
+    color: #92400e;
+    font-size: 0.85rem;
+    display: grid;
+    gap: 0.25rem;
+}
+
+.queue-view {
+    display: grid;
+    gap: 1.5rem;
+}
+
+.queue-section h2 {
+    margin: 0 0 0.75rem;
+    font-size: 1rem;
+}
+
+.queue-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 0.75rem;
+}
